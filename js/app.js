@@ -1,14 +1,14 @@
 import {
   fetchStation, searchStations, fetchDetections, fetchLatestDetections,
-  fetchSensorsNow, fetchSensorHistory, fetchRollups,
+  fetchSensorsNow, fetchSensorHistory, fetchRollups, fetchLight,
 } from './api.js';
 import { currentStationId, selectStation, forgetStation, parseStationInput } from './station.js';
 import { watchStation } from './live.js';
 import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
 import { localDate, localParts, addDays, daysBetween, formatClock, formatDay, formatHour, ago } from './time.js';
-import { skyDays } from './sky.js';
 import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours, sortSpecies } from './data.js';
+import { skyDays } from './sky.js';
 import * as charts from './charts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -119,12 +119,25 @@ async function openStation(id) {
 
   renderStatus();
   await loadToday();
+  loadSky();
   loadSensorsNow();
   loadExplore();
 
   watchStation(station.id, onIncoming, (s) => { state.liveStatus = s; renderStatus(); });
   setInterval(tick, 30_000);
   setInterval(loadSensorsNow, 120_000);
+  setInterval(loadSky, 600_000);
+}
+
+// Two days of light, so today's colors are judged against a full day even in the early morning.
+async function loadSky() {
+  const s = state.station;
+  try {
+    state.sky = skyDays(await fetchLight(s.id, 2), s.timezone);
+  } catch {
+    state.sky = null;
+  }
+  renderTimeline();
 }
 
 async function loadToday() {
@@ -464,7 +477,9 @@ function renderTimeline(sum = summarizeSpecies(state.detections)) {
     const st = sunTimes(new Date(`${state.today}T18:00:00Z`), s.coords.lat, s.coords.lon);
     if (st.sunrise) sun = { rise: localParts(st.sunrise, s.timezone).hours, set: localParts(st.sunset, s.timezone).hours };
   }
-  charts.timeline(el, { lanes, now: localParts(new Date(), s.timezone).hours, sun, onPick: pick });
+  const skyToday = state.sky?.days.find((d) => d.date === state.today);
+  const sky = skyToday && { ...state.sky, cells: skyToday.cells };
+  charts.timeline(el, { lanes, now: localParts(new Date(), s.timezone).hours, sun, sky, onPick: pick });
   charts.table($('timeline-table'), {
     caption: 'Every detection today, newest first',
     columns: [
@@ -620,7 +635,6 @@ function renderSensors() {
   const light = sensors?.light || [];
   if (!env.length && !hourly.length && !light.length) {
     $('sensors-note').textContent = 'This station doesn\'t report sensor readings.';
-    $('sky').innerHTML = '';
     $('sensors').innerHTML = '';
     $('sensors-table').innerHTML = '';
     return;
@@ -642,31 +656,17 @@ function renderSensors() {
       { label: 'Background noise', points: bucketSeries(env, 'soundPressureLevel', bucket), format: (v) => `${Math.round(v)} dB`, tick: (v) => v },
     );
   }
-  // Light is drawn as sky color, one strip per day; its readings stay in the table.
-  const startDate = localDate(start, s.timezone);
-  const sky = skyDays(light.filter((r) => new Date(r.timestamp) >= start), s.timezone);
-  sky.days = sky.days.filter((d) => d.date >= startDate);
-  charts.skyRibbons($('sky'), { sky, timeZone: s.timezone });
-  const tablePanels = [...panels];
   if (light.length) {
-    tablePanels.push({ label: 'Light level', points: bucketSeries(light, 'clear', bucket), format: (v) => Math.round(v).toLocaleString() });
+    panels.push({ label: 'Light level', points: bucketSeries(light, 'clear', bucket), format: (v) => Math.round(v).toLocaleString(), tick: (v) => (v >= 1000 ? `${v / 1000}k` : v) });
   }
-  if (panels.length) charts.multiples($('sensors'), { panels, domain: [start, end], timeZone: s.timezone });
-  else $('sensors').innerHTML = '';
-  // One row per time, matching each series by timestamp (they use different bucket sizes).
-  const byTime = new Map();
-  tablePanels.forEach((pn, j) => pn.points.forEach((p) => {
-    const k = +p.t;
-    if (!byTime.has(k)) byTime.set(k, { t: p.t, values: [] });
-    byTime.get(k).values[j] = p.v;
-  }));
-  const rows = [...byTime.values()].sort((a, b) => b.t - a.t);
+  charts.multiples($('sensors'), { panels, domain: [start, end], timeZone: s.timezone });
+  const rows = panels[0].points.map((p, i) => ({ t: p.t, values: panels.map((pn) => pn.points[i]?.v) }));
   charts.table($('sensors-table'), {
     columns: [
       { label: 'Time', value: (r) => new Intl.DateTimeFormat('en-US', { timeZone: s.timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(r.t) },
-      ...tablePanels.map((p, j) => ({ label: p.label, numeric: true, value: (r) => (r.values[j] == null ? '' : p.format(r.values[j])) })),
+      ...panels.map((p, j) => ({ label: p.label, numeric: true, value: (r) => (r.values[j] == null ? '' : p.format(r.values[j])) })),
     ],
-    rows,
+    rows: [...rows].reverse(),
   });
 }
 

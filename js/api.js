@@ -120,11 +120,21 @@ export async function fetchSensorsNow(id) {
 }
 
 // Readings arrive about every 40 seconds, so one day is ~2,200 rows.
+export async function fetchLight(id, days) {
+  const data = await gql(
+    `query($id: ID!, $period: InputDuration) { station(id: $id) { sensors {
+      lightHistory(first: 20000, period: $period) { nodes { timestamp clear f1 f2 f3 f4 f5 f6 f7 f8 } }
+    } } }`,
+    { id, period: { count: days, unit: 'day' } },
+  );
+  return data.station.sensors?.lightHistory?.nodes || [];
+}
+
 export async function fetchSensorHistory(id, days) {
   const data = await gql(
     `query($id: ID!, $period: InputDuration) { station(id: $id) { sensors {
       environmentHistory(first: 20000, period: $period) { nodes { timestamp temperature humidity soundPressureLevel } }
-      lightHistory(first: 20000, period: $period) { nodes { timestamp clear nir f1 f2 f3 f4 f5 f6 f7 f8 } }
+      lightHistory(first: 20000, period: $period) { nodes { timestamp clear } }
       detectionsHistory(first: 1000, period: $period) { nodes { timestamp detections species } }
     } } }`,
     { id, period: { count: days, unit: 'day' } },

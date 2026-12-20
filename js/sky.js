@@ -64,10 +64,3 @@ export function skyColor(cell, { ref, maxClear }) {
 export function skyCss({ l, c, h }) {
   return `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h})`;
 }
-
-export function skyWords(color) {
-  if (!color) return 'No readings';
-  if (color.dark) return 'Dark';
-  if (color.c < 0.035) return 'About as usual for daylight';
-  return color.warmth < 0 ? 'Bluer than usual daylight' : 'Warmer than usual daylight';
-}
