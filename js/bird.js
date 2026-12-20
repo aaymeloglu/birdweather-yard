@@ -92,6 +92,7 @@ async function renderYear(sp, weeks) {
   ]);
   layer.setListening(listening);
   const shares = weeks.map(() => null);
+  const lone = weeks.map(() => 0);
   let index = weeks.length - 1;
   let top = 0.05;
   let timer = null;
@@ -115,10 +116,11 @@ async function renderYear(sp, weeks) {
     const wk = weeks[i];
     slider.setAttribute('aria-valuetext', `Week of ${weekName(wk)}`);
     if (!f) {
-      $('year-week').textContent = `Week of ${weekName(wk)}. Loading.`;
+      $('year-week').textContent = `Week of ${weekName(wk)}. ${failed.has(i) ? 'This week didn\'t load.' : 'Loading.'}`;
       layer.setWeek([], { top });
     } else {
-      $('year-week').textContent = `Week of ${weekName(wk)}. Heard at ${f.length.toLocaleString()} of ${totals[i].toLocaleString()} stations.`;
+      const far = lone[i] ? ` ${lone[i].toLocaleString()} more, each far from any other, aren't on the map.` : '';
+      $('year-week').textContent = `Week of ${weekName(wk)}. Heard at ${f.length.toLocaleString()} of ${totals[i].toLocaleString()} stations.${far}`;
       layer.setWeek(f, { scale: listening.length / totals[i], top });
     }
     curve.place(i);
@@ -130,9 +132,10 @@ async function renderYear(sp, weeks) {
   };
 
   const load = async (i) => {
-    const stations = dropIsolated(await fetchSpeciesWeek(sp.id, weeks[i]));
-    // A station that heard it on only one or two occasions counts for less than one that heard it all week.
-    frames[i] = stations.map((s) => ({ lat: s.lat, lon: s.lon, w: Math.min(1, s.count / 4) }));
+    const raw = await fetchSpeciesWeek(sp.id, weeks[i]);
+    const stations = dropIsolated(raw);
+    lone[i] = raw.length - stations.length;
+    frames[i] = stations.map((s) => ({ lat: s.lat, lon: s.lon }));
     shares[i] = stations.length / totals[i];
   };
 
@@ -141,41 +144,67 @@ async function renderYear(sp, weeks) {
   layer.fit(frames[index]);
   let moved = false;
   layer.map.once('moveend', () => layer.map.once('dragstart zoomstart', () => { moved = true; }));
-  top = Math.min(1, Math.max(0.05, shares[index] * 2.5));
+  top = Math.min(1, Math.max(0.1, shares[index] * 4));
   legend();
   redrawCurve();
   show(index);
 
+  const failed = new Set();
+  let waitFor = 1.5;
   let next = 0;
   let done = 1;
   const worker = async () => {
     while (next < weeks.length) {
       const i = next++;
       if (frames[i]) continue;
-      try { await load(i); } catch { shares[i] = null; }
+      try { await load(i); } catch (e) {
+        failed.add(i);
+        if (e.retryAfter) waitFor = Math.max(waitFor, Math.min(120, e.retryAfter));
+      }
       done++;
       if (!timer) $('year-week').textContent = `Loading the year: ${done} of ${weeks.length} weeks`;
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  // One more try for weeks that failed, one at a time, after any wait BirdWeather asked for.
+  if (failed.size) await new Promise((r) => setTimeout(r, waitFor * 1000));
+  for (const i of [...failed]) {
+    try { await load(i); failed.delete(i); } catch { /* left as a gap */ }
+  }
   if (!moved) layer.fit(frames.flat().filter(Boolean));
   const peak = Math.max(...shares.filter((s) => s != null));
-  top = Math.min(1, Math.max(0.05, peak * 2.5));
+  top = Math.min(1, Math.max(0.1, peak * 4));
   legend();
   redrawCurve();
   show(index);
+  yearTable();
   slider.disabled = false;
   button.disabled = false;
+
+  function yearTable() {
+    charts.table($('year-table'), {
+      columns: [
+        { label: 'Week of', value: (r) => weekName(r.wk) },
+        { label: 'Stations that heard it', numeric: true, value: (r) => (r.f ? r.f.length.toLocaleString() : '') },
+        { label: 'Stations recording', numeric: true, value: (r) => r.total.toLocaleString() },
+        { label: 'Share', numeric: true, value: (r) => (r.s == null ? '' : pct(r.s)) },
+      ],
+      rows: weeks.map((wk, i) => ({ wk, f: frames[i], total: totals[i], s: shares[i] })).reverse(),
+    });
+  }
 
   function stop() {
     clearInterval(timer);
     timer = null;
+    $('year-week').setAttribute('aria-live', 'polite');
     button.classList.remove('playing');
     button.setAttribute('aria-label', 'Play the year');
   }
   function start() {
     if (index >= weeks.length - 1) show(0);
     button.classList.add('playing');
+    // Announcing every week while it plays would drown out everything else.
+    $('year-week').setAttribute('aria-live', 'off');
     button.setAttribute('aria-label', 'Pause');
     timer = setInterval(() => {
       if (index >= weeks.length - 1) { stop(); return; }
@@ -185,6 +214,8 @@ async function renderYear(sp, weeks) {
   button.addEventListener('click', () => (timer ? stop() : start()));
   slider.addEventListener('input', () => { stop(); show(Number(slider.value)); });
   window.addEventListener('resize', debounce(() => { redrawCurve(); curve.place(index); }, 200));
+  // The heat colors come from the stylesheet, so a switch to or from dark mode needs a redraw.
+  scheme.addEventListener('change', () => layer.map.fire('moveend'));
 }
 
 // ---------- Recordings ----------
@@ -313,8 +344,13 @@ async function renderMine(sp, stationId, weeks) {
 async function renderTimeOfDay(sp) {
   const bins = await fetchTimeOfDay(sp.id);
   const draw = () => charts.timeOfDay($('tod'), { bins, label: `${sp.commonName} detections by time of day` });
-  if (!bins.some((b) => b.count)) { $('tod').innerHTML = '<p class="empty">Not heard in the past year.</p>'; return; }
+  if (!bins.some((b) => b.count)) { $('tod').innerHTML = '<p class="empty">Not heard in the last 24 hours.</p>'; return; }
   draw();
+  const clock = (k) => { const h = Math.floor(k); return `${((h + 11) % 12) + 1}:${k % 1 ? '30' : '00'} ${h < 12 ? 'AM' : 'PM'}`; };
+  charts.table($('tod-table'), {
+    columns: [{ label: 'Half hour from', value: (b) => clock(b.key) }, { label: 'Detections', numeric: true, value: (b) => b.count.toLocaleString() }],
+    rows: bins,
+  });
   window.addEventListener('resize', debounce(draw, 200));
 }
 
@@ -359,6 +395,10 @@ function debounce(fn, ms) {
 }
 
 // ---------- Start ----------
+
+// Charts read their colors from the stylesheet when drawn, so they redraw when the color scheme changes.
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+scheme.addEventListener('change', () => window.dispatchEvent(new Event('resize')));
 
 async function main() {
   setupSearch();

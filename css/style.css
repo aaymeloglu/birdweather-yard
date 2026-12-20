@@ -239,7 +239,7 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .station-map .leaflet-popup-content-wrapper, .station-map .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
 .station-map .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--sans); }
 .station-map .leaflet-container a { color: inherit; }
-.species-map .leaflet-control-attribution, .station-map .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
+.species-map.leaflet-container .leaflet-control-attribution, .station-map.leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
 .species-map .leaflet-control-attribution a, .station-map .leaflet-control-attribution a { color: var(--ink-2); }
 .map-pop-name { display: block; font-family: var(--serif); font-size: 1.1rem; line-height: 1.2; }
 .map-pop-sub { color: var(--ink-2); margin-top: 2px; }
@@ -289,7 +289,8 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .sci-small { font-family: var(--serif); font-style: italic; color: var(--ink-2); }
 .bird-head { margin-top: 20px; }
 .bird-head h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); }
-.bird-links { display: flex; gap: 16px; margin: 10px 0 0; }
+.bird-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; }
+.bird-head .hero-text { min-width: 0; overflow-wrap: break-word; }
 .bird-links a { color: var(--ink-2); }
 .bird-links a:hover { color: var(--ink); }
 .bird-summary { max-width: 68ch; margin: 22px 0 0; }

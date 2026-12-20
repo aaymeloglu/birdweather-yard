@@ -42,7 +42,7 @@
 
     <section aria-labelledby="year-title">
       <h2 id="year-title">Through the year</h2>
-      <p class="lede">Where BirdWeather stations heard it, week by week. Deeper color means more of the stations nearby heard it.</p>
+      <p class="lede">Where BirdWeather stations heard it, week by week.</p>
       <div id="year-map" class="species-map" role="region" aria-label="Map of where it was heard"></div>
       <div class="player">
         <button id="year-play" class="play" type="button" aria-label="Play the year" disabled>
@@ -55,6 +55,7 @@
       </div>
       <div id="year-curve" class="chart"></div>
       <div id="year-legend" class="legend"></div>
+      <details class="table-view"><summary>Show as a table</summary><div id="year-table" tabindex="0" role="region" aria-label="Data table"></div></details>
     </section>
 
     <section id="mine" aria-labelledby="mine-title" hidden>
@@ -66,8 +67,9 @@
 
     <section aria-labelledby="tod-title">
       <h2 id="tod-title">Time of day</h2>
-      <p class="lede">Detections at all stations over the past year, by local time.</p>
+      <p class="lede">Detections at every station in the last 24 hours, by local time.</p>
       <div id="tod" class="chart"></div>
+      <details class="table-view"><summary>Show as a table</summary><div id="tod-table" tabindex="0" role="region" aria-label="Data table"></div></details>
     </section>
 
     <section aria-labelledby="best-title">

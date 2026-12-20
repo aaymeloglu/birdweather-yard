@@ -258,3 +258,21 @@ test('weekTotals adds daily counts into the year\'s weeks', async () => {
   const days = [{ date: '2026-03-14', total: 2 }, { date: '2026-03-08', total: 5 }, { date: '2026-03-07', total: 1 }, { date: '2026-01-01', total: 9 }];
   assert.deepEqual(weekTotals(weeks, days), [1, 7]);
 });
+
+test('worldWithout leaves the rest of the world in boxes that do not overlap', async () => {
+  const { worldWithout } = await import('../js/api.js');
+  const skip = [[40, 10, 50, 20], [45, 15, 46, 30], [-10, -170, 0, -160]];
+  const boxes = worldWithout(skip);
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+  // The skipped boxes overlap each other in [45,15]-[46,20].
+  const skipped = area(skip[0]) + area(skip[1]) - 5 + area(skip[2]);
+  assert.equal(boxes.reduce((t, b) => t + area(b), 0), 180 * 360 - skipped);
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const [a, b] = [boxes[i], boxes[j]];
+      const overlap = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      assert.equal(overlap, 0);
+    }
+  }
+  assert.deepEqual(worldWithout([]), [[-90, -180, 90, 180]]);
+});

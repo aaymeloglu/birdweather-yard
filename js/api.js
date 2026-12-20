@@ -1,17 +1,25 @@
-import { addDays } from './time.js';
 
 // BirdWeather public GraphQL API. No key needed; CORS is open.
 export const GRAPHQL_URL = 'https://app.birdweather.com/graphql';
 export const CABLE_URL = 'wss://cable.birdweather.com/cable';
 
-export async function gql(query, variables = {}) {
+// Returns BirdWeather's whole answer, which can hold data and errors side by side.
+async function gqlBody(query, variables = {}) {
   const res = await fetch(GRAPHQL_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, variables }),
   });
+  if (res.status === 429) {
+    const wait = Number(res.headers.get('Retry-After')) || 60;
+    throw Object.assign(new Error('BirdWeather is busy. Try again in a minute.'), { retryAfter: wait });
+  }
   if (!res.ok) throw new Error(`BirdWeather API returned ${res.status}`);
-  const body = await res.json();
+  return res.json();
+}
+
+export async function gql(query, variables = {}) {
+  const body = await gqlBody(query, variables);
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join('; '));
   return body.data;
 }
@@ -180,27 +188,85 @@ export async function searchSpecies(query) {
 
 // Stations that heard the species in one week, with how often (BirdWeather caps this at a few a day).
 // A deleted station can make BirdWeather reject the whole week; then it's fetched a day at a time.
-export async function fetchSpeciesWeek(id, { from, to }) {
-  const one = async (p) => {
-    const data = await gql(
-      `query($id: ID!, $p: InputDuration) { species(id: $id) { stations(period: $p) { count station { coords { lat lon } } } } }`,
-      { id, p },
-    );
-    return data.species.stations.filter((s) => s.station?.coords).map((s) => ({ ...s.station.coords, count: s.count }));
-  };
-  try {
-    return await one({ from, to });
-  } catch {
-    const byPlace = new Map();
-    for (let d = from; d <= to; d = addDays(d, 1)) {
-      const day = await one({ from: d, to: d }).catch(() => []);
-      for (const s of day) {
-        const k = `${s.lat},${s.lon}`;
-        byPlace.set(k, { ...s, count: (byPlace.get(k)?.count || 0) + s.count });
-      }
-    }
-    return [...byPlace.values()];
+// A station that moved can come back as two rows, and then BirdWeather answers the whole list
+// with an error. Asking for the map in boxes keeps the two rows apart: a box that fails is split
+// into quarters until its parts load. A box whose quarters all load is remembered, so later
+// requests for the same bird start with it already split. A tiny box that still fails is left out. A station
+// matches any box within about a kilometer of it, so the boxes next to it still pick it up.
+const SPLITS_KEY = 'birdweather-yard:split-boxes';
+const SMALLEST = 0.04;
+let splits = null;
+function knownSplits(id) {
+  if (!splits) {
+    try { splits = JSON.parse(localStorage.getItem(SPLITS_KEY) || '{}'); } catch { splits = {}; }
+    if (Array.isArray(splits)) splits = {};
   }
+  return (splits[id] ||= []);
+}
+function rememberSplit(id, box) {
+  const list = knownSplits(id);
+  if (list.some((z) => z.join() === box.join())) return;
+  list.push(box);
+  if (list.length > 16) list.shift();
+  try { localStorage.setItem(SPLITS_KEY, JSON.stringify(splits)); } catch { /* storage is optional */ }
+}
+const quarters = ([s, w, n, e]) => {
+  const ml = (s + n) / 2, mw = (w + e) / 2;
+  return [[s, w, ml, mw], [s, mw, ml, e], [ml, w, n, mw], [ml, mw, n, e]];
+};
+
+// Boxes are [south, west, north, east]. Returns the world minus the given boxes, as boxes.
+export function worldWithout(skip) {
+  let boxes = [[-90, -180, 90, 180]];
+  for (const [zs, zw, zn, ze] of skip) {
+    const out = [];
+    for (const b of boxes) {
+      const [s, w, n, e] = b;
+      if (ze <= w || zw >= e || zn <= s || zs >= n) { out.push(b); continue; }
+      const iw = Math.max(w, zw), ie = Math.min(e, ze);
+      if (w < iw) out.push([s, w, n, iw]);
+      if (ie < e) out.push([s, ie, n, e]);
+      if (s < zs) out.push([s, iw, zs, ie]);
+      if (zn < n) out.push([zn, iw, n, ie]);
+    }
+    boxes = out;
+  }
+  return boxes;
+}
+
+export async function fetchSpeciesWeek(id, { from, to }) {
+  const known = knownSplits(id);
+  // Each entry is [box, the failed box it is a quarter of, if any].
+  let boxes = [...worldWithout(known), ...known.flatMap(quarters)].map((b) => [b, null]);
+  const rows = [];
+  for (let round = 0; boxes.length && round < 16; round++) {
+    const fields = boxes.map(([[s, w, n, e]], i) =>
+      `b${i}: species(id: $id) { stations(period: $p, sw: { lat: ${s}, lon: ${w} }, ne: { lat: ${n}, lon: ${e} }) { count station { id coords { lat lon } } } }`);
+    const body = await gqlBody(`query($id: ID!, $p: InputDuration) { ${fields.join('\n')} }`, { id, p: { from, to } });
+    const other = (body.errors || []).find((e) => !/Cannot return null/.test(e.message));
+    if (other || !body.data) throw new Error(other?.message || 'BirdWeather sent no data');
+    const next = [];
+    const parentFailed = new Set();
+    boxes.forEach(([box, parent], i) => {
+      const got = body.data[`b${i}`];
+      if (got) { rows.push(...got.stations); return; }
+      if (parent) parentFailed.add(parent);
+      const [s, w, n, e] = box;
+      if (n - s < SMALLEST && e - w < SMALLEST) return;
+      for (const q of quarters(box)) next.push([q, box]);
+    });
+    for (const parent of new Set(boxes.map(([, p]) => p).filter(Boolean))) {
+      if (!parentFailed.has(parent)) rememberSplit(id, parent);
+    }
+    boxes = next;
+  }
+  const byStation = new Map();
+  for (const r of rows) {
+    if (!r.station?.coords) continue;
+    const had = byStation.get(r.station.id);
+    if (!had || r.count > had.count) byStation.set(r.station.id, { ...r.station.coords, count: r.count });
+  }
+  return [...byStation.values()];
 }
 
 // Every station that recorded anything in the past year.
