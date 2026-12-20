@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseStationInput, stationFromHash } from '../js/station.js';
+import { sunTimes } from '../js/sun.js';
+import { fft } from '../js/spectrogram.js';
+import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, countSeries } from '../js/data.js';
+import { localParts, addDays, formatHour } from '../js/time.js';
+
+test('station input parsing', () => {
+  assert.equal(parseStationInput('123'), '123');
+  assert.equal(parseStationInput(' https://app.birdweather.com/stations/456 '), '456');
+  assert.equal(parseStationInput('#station=789'), '789');
+  assert.equal(parseStationInput('Backyard station'), null);
+  assert.equal(stationFromHash('#station=42'), '42');
+  assert.equal(stationFromHash(''), null);
+});
+
+test('sun times are plausible for London on the June solstice', () => {
+  const { sunrise, sunset } = sunTimes(new Date('2026-06-21T12:00:00Z'), 51.5, -0.13);
+  // Published: sunrise ~03:43 UTC, sunset ~20:21 UTC.
+  assert.ok(Math.abs(sunrise.getUTCHours() * 60 + sunrise.getUTCMinutes() - (3 * 60 + 43)) < 5);
+  assert.ok(Math.abs(sunset.getUTCHours() * 60 + sunset.getUTCMinutes() - (20 * 60 + 21)) < 5);
+});
+
+test('polar night has no sunrise', () => {
+  const { sunrise } = sunTimes(new Date('2026-12-21T12:00:00Z'), 78.2, 15.6);
+  assert.equal(sunrise, null);
+});
+
+test('fft finds a pure tone in the right bin', () => {
+  const n = 256;
+  const re = new Float32Array(n).map((_, i) => Math.sin((2 * Math.PI * 10 * i) / n));
+  const im = new Float32Array(n);
+  fft(re, im);
+  const mags = Array.from(re.slice(0, n / 2), (r, k) => Math.hypot(r, im[k]));
+  assert.equal(mags.indexOf(Math.max(...mags)), 10);
+});
+
+const det = (id, sp, ts, confidence = 0.5) => ({ id, timestamp: ts, confidence, species: { id: sp, commonName: sp } });
+
+test('summarizeSpecies counts and picks clips', () => {
+  const s = summarizeSpecies([
+    det('1', 'a', '2026-12-20T10:00:00Z', 0.6),
+    det('2', 'a', '2026-12-20T11:00:00Z', 0.9),
+    det('3', 'b', '2026-12-20T12:00:00Z'),
+  ]);
+  assert.equal(s[0].species.id, 'a');
+  assert.equal(s[0].count, 2);
+  assert.equal(s[0].best.id, '2');
+  assert.equal(s[0].latest.id, '2');
+});
+
+test('mergeDetections dedupes and sorts', () => {
+  const { list, fresh } = mergeDetections([det('1', 'a', '2026-12-20T10:00:00Z')], [
+    det('1', 'a', '2026-12-20T10:00:00Z'),
+    det('2', 'b', '2026-12-20T11:00:00Z'),
+  ]);
+  assert.deepEqual(list.map((d) => d.id), ['2', '1']);
+  assert.equal(fresh.length, 1);
+});
+
+test('firstHeard uses the earliest date', () => {
+  const m = firstHeard([
+    { date: '2026-12-20', counts: [{ speciesId: 'a', count: 1 }, { speciesId: 'b', count: 2 }] },
+    { date: '2026-12-19', counts: [{ speciesId: 'a', count: 3 }] },
+  ]);
+  assert.equal(m.get('a'), '2026-12-19');
+  assert.equal(m.get('b'), '2026-12-20');
+});
+
+test('heatmapMatrix orders rows by total and caps them', () => {
+  const daily = [{ date: '2026-12-20', counts: [{ speciesId: 'a', count: 1 }, { speciesId: 'b', count: 5 }, { speciesId: 'c', count: 2 }] }];
+  const m = heatmapMatrix(daily, ['2026-12-19', '2026-12-20'], { maxRows: 2 });
+  assert.deepEqual(m.rows, ['b', 'c']);
+  assert.deepEqual(m.values[0], [0, 5]);
+  assert.equal(m.hiddenRows, 1);
+});
+
+test('countSeries zero-fills', () => {
+  const s = countSeries([det('1', 'a', '2026-12-20T10:10:00Z')], 60, new Date('2026-12-20T09:00:00Z'), new Date('2026-12-20T11:30:00Z'));
+  assert.deepEqual(s.map((p) => p.v), [0, 1, 0]);
+});
+
+test('local time helpers', () => {
+  const p = localParts(new Date('2026-12-20T15:30:00Z'), 'America/Chicago');
+  assert.equal(p.date, '2026-12-20');
+  assert.equal(p.hours, 9.5);
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(formatHour(0), '12a');
+  assert.equal(formatHour(13), '1p');
+});

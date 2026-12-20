@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yard birds</title>
+  <meta name="description" content="Live birdsong from a BirdWeather station: who's singing now, today, and over time.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 22c6-1 9-6 12-11 2 3 6 5 12 5-4 4-9 7-16 7-3 0-6 0-8-1z' fill='%232f6e5b'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <div>
+        <h1 id="station-name">Yard birds</h1>
+        <p id="status" class="status" aria-live="polite"></p>
+      </div>
+      <button id="change-station" class="link-button" type="button" hidden>Change station</button>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section id="picker" class="picker" hidden aria-labelledby="picker-title">
+      <h2 id="picker-title">Choose a BirdWeather station</h2>
+      <p>Search by station name, or paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>. Bookmark the page once it opens to come straight back.</p>
+      <form id="picker-form" class="picker-form" role="search">
+        <label for="picker-input" class="visually-hidden">Station name, link or ID</label>
+        <input id="picker-input" type="search" autocomplete="off" placeholder="Station name, link or ID" required>
+        <button type="submit">Find station</button>
+      </form>
+      <p id="picker-message" class="picker-message" aria-live="polite"></p>
+      <ul id="picker-results" class="picker-results"></ul>
+    </section>
+
+    <div id="yard" hidden>
+      <section class="hero" aria-labelledby="hero-label">
+        <div class="hero-head">
+          <p id="hero-label" class="hero-label">Just heard</p>
+          <button id="hero-back" class="link-button" type="button" hidden>Back to the latest bird</button>
+        </div>
+        <div class="hero-bird">
+          <img id="hero-photo" class="hero-photo" alt="" width="132" height="132">
+          <div class="hero-text">
+            <h2 id="hero-name"></h2>
+            <p id="hero-sci" class="sci"></p>
+            <p id="hero-meta" class="hero-meta"></p>
+          </div>
+        </div>
+        <figure class="sono">
+          <div class="sono-frame" id="sono-frame">
+            <canvas id="sono" aria-hidden="true"></canvas>
+            <div id="sono-window" class="sono-window"></div>
+            <div id="sono-head" class="sono-head"></div>
+            <div class="sono-hz" aria-hidden="true"><span>11 kHz</span><span>400 Hz</span></div>
+          </div>
+          <figcaption class="sono-controls">
+            <button id="play" class="play" type="button" aria-label="Play the call">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 7h10v10H7z"/></svg>
+            </button>
+            <span id="sono-note" class="sono-note">The shaded band is the part BirdNET identified. Tap anywhere on the sonogram to play from there.</span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="today" aria-labelledby="today-title">
+        <h2 id="today-title">Today</h2>
+        <p id="today-summary" class="lede"></p>
+        <ol id="species-list" class="species-list"></ol>
+      </section>
+
+      <section aria-labelledby="timeline-title">
+        <h2 id="timeline-title">Today, hour by hour</h2>
+        <p class="lede">Each tick is one detection. Bolder ticks are more confident. Night is shaded. Tap a tick to hear it.</p>
+        <div id="timeline" class="chart"></div>
+        <details class="table-view"><summary>Show as a table</summary><div id="timeline-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+      </section>
+
+      <section class="explore" aria-labelledby="explore-title">
+        <div class="explore-head">
+          <h2 id="explore-title">Over time</h2>
+          <fieldset class="periods" id="periods">
+            <legend class="visually-hidden">Time range</legend>
+            <label><input type="radio" name="period" value="7"><span>7 days</span></label>
+            <label><input type="radio" name="period" value="30" checked><span>30 days</span></label>
+            <label><input type="radio" name="period" value="90"><span>90 days</span></label>
+            <label><input type="radio" name="period" value="all"><span>All time</span></label>
+          </fieldset>
+        </div>
+
+        <div class="block">
+          <h3>Species by day</h3>
+          <p class="lede" id="heatmap-note"></p>
+          <div id="heatmap" class="chart"></div>
+          <div id="heatmap-legend" class="legend"></div>
+          <details class="table-view"><summary>Show as a table</summary><div id="heatmap-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+        </div>
+
+        <div class="block">
+          <h3>When each one sings</h3>
+          <p class="lede">Detections by time of day, in half-hour steps. Each species has its own scale.</p>
+          <div id="songclock" class="chart minis"></div>
+          <details class="table-view"><summary>Show as a table</summary><div id="songclock-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+        </div>
+
+        <div class="block">
+          <h3>Yard conditions</h3>
+          <p class="lede" id="sensors-note"></p>
+          <div id="sensors" class="chart"></div>
+          <details class="table-view"><summary>Show as a table</summary><div id="sensors-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+        </div>
+
+        <div class="block">
+          <h3>Life list</h3>
+          <p class="lede" id="life-note"></p>
+          <div id="life" class="life" tabindex="0" role="region" aria-label="Life list"></div>
+        </div>
+      </section>
+    </div>
+
+    <p id="error" class="error" role="alert" hidden></p>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Recordings and data from <a id="bw-link" href="https://app.birdweather.com" rel="noopener">BirdWeather</a>.</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# Yard birds
+
+A live page for any [BirdWeather](https://app.birdweather.com) station: who's singing right now, today's species with playable clips drawn as field-guide sonograms, and history over time (species by day, time-of-day patterns, the station's own sensor readings, and a life list).
+
+It's one static page with no build step and no backend. It reads BirdWeather's public GraphQL API directly from the browser and gets new detections pushed over BirdWeather's live feed, with polling as a fallback.
+
+## Choosing a station
+
+No station is built in. Open the page and search for a station by name, or paste a station link or ID. The choice lives in the page address (`#station=<id>`) and in the browser's local storage, so a bookmark brings you straight back. The part after `#` is never sent to the web server.
+
+## Running locally
+
+```sh
+python3 -m http.server 8000
+# open http://localhost:8000
+npm test   # logic tests, Node 20+
+```
+
+## Layout
+
+- `js/api.js` - GraphQL queries
+- `js/live.js` - live detections (ActionCable subscription plus polling)
+- `js/spectrogram.js` - decodes a clip, runs an STFT, draws the sonogram, plays audio
+- `js/charts.js` - SVG charts (d3)
+- `js/data.js`, `js/time.js`, `js/sun.js` - data shaping, station-timezone helpers, sunrise and sunset
+- `js/app.js` - wires it together
+
+Sound, identifications, photos and sensor data belong to BirdWeather and the station owners.
