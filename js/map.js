@@ -55,11 +55,16 @@ function popupBody(station, onOpen, relayout) {
   const today = document.createElement('div');
   today.className = 'map-pop-today';
   today.textContent = 'Loading today’s birds';
-  const open = document.createElement('button');
-  open.type = 'button';
+  // A real link, so Cmd/Ctrl-click and middle-click open the station in a new tab.
+  const open = document.createElement('a');
   open.className = 'map-pop-open';
+  open.href = `${location.pathname}${location.search}#station=${encodeURIComponent(station.id)}`;
   open.textContent = 'Open this station';
-  open.addEventListener('click', () => onOpen(station.id));
+  open.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onOpen(station.id);
+  });
   box.append(name, sub, today, open);
 
   fetchStationSummary(station.id).then((s) => {
