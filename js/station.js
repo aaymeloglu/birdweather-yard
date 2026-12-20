@@ -15,26 +15,28 @@ export function stationFromHash(hash) {
   return parseStationInput(params.get('station'));
 }
 
+// A "#station=<id>" link is saved, then cleared from the address bar, so copied links stay plain.
 export function currentStationId() {
   const fromHash = stationFromHash(location.hash);
   if (fromHash) {
     localStorage.setItem(KEY, fromHash);
+    clearHash();
     return fromHash;
   }
-  const saved = localStorage.getItem(KEY);
-  if (saved) {
-    history.replaceState(null, '', `#station=${saved}`);
-    return saved;
-  }
-  return null;
+  return localStorage.getItem(KEY);
 }
 
 export function selectStation(id) {
   localStorage.setItem(KEY, id);
-  location.hash = `station=${id}`;
+  clearHash();
+  location.reload();
 }
 
 export function forgetStation() {
   localStorage.removeItem(KEY);
-  history.replaceState(null, '', location.pathname);
+  clearHash();
+}
+
+function clearHash() {
+  history.replaceState(null, '', location.pathname + location.search);
 }
