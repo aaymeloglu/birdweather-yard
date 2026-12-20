@@ -89,3 +89,15 @@ test('local time helpers', () => {
   assert.equal(formatHour(0), '12a');
   assert.equal(formatHour(13), '1p');
 });
+
+test('binColumns sums days into weeks and months', async () => {
+  const { binColumns } = await import('../js/data.js');
+  const dates = ['2026-01-30', '2026-01-31', '2026-02-01', '2026-02-02', '2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06', '2026-02-07'];
+  const m = { rows: ['a'], dates, values: [[1, 1, 1, 1, 1, 1, 1, 1, 2]], hiddenRows: 0 };
+  const w = binColumns(m, 'week');
+  assert.deepEqual(w.values[0], [7, 3]);
+  assert.deepEqual(w.dates, ['2026-01-30', '2026-02-06']);
+  const mo = binColumns(m, 'month');
+  assert.deepEqual(mo.values[0], [2, 8]);
+  assert.deepEqual(mo.dates, ['2026-01-30', '2026-02-01']);
+});

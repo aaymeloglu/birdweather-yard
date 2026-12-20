@@ -8,7 +8,7 @@ import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spect
 import { sunTimes } from './sun.js';
 import { localDate, localParts, addDays, daysBetween, formatClock, formatDay, formatHour, ago } from './time.js';
 import {
-  summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, bucketSeries, hourlySeries, withLocalHours,
+  summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours,
 } from './data.js';
 import * as charts from './charts.js';
 
@@ -37,12 +37,14 @@ async function boot() {
   try {
     await openStation(id);
   } catch (e) {
-    showError(`Couldn't load station ${id}. ${e.message}`);
-    // Forget it only if BirdWeather says it doesn't exist, not on a network hiccup.
-    if (/No station with ID/.test(e.message)) {
-      forgetStation();
-      showPicker();
-    }
+    const missing = /No station with ID/.test(e.message);
+    showError(missing
+      ? `BirdWeather has no station with ID ${id}. Search for one below.`
+      : `Couldn't reach BirdWeather to load station ${id}. Check the connection and reload the page. ${e.message}`);
+    // Keep the saved station through a network hiccup; drop it only if it doesn't exist.
+    if (missing) forgetStation();
+    $('change-station').hidden = missing;
+    showPicker();
   }
 }
 
@@ -517,11 +519,18 @@ function datesInRange({ from, to }) {
 function renderHeatmap() {
   const { rollups, range } = explore;
   const dates = datesInRange(range);
-  const matrix = heatmapMatrix(rollups.dailyDetectionCounts, dates, { maxRows: 25 });
+  const daily = heatmapMatrix(rollups.dailyDetectionCounts, dates, { maxRows: 25 });
   const days = dates.length;
+  const plotW = $('heatmap').clientWidth - ($('heatmap').clientWidth < 560 ? 112 : 168) - 8;
+  const fit = Math.max(1, Math.floor(plotW / 3));
+  const unit = days <= fit ? 'day' : Math.ceil(days / 7) <= fit ? 'week' : 'month';
+  const matrix = binColumns(daily, unit);
+  const monthName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  matrix.label = (ci) => (unit === 'day' ? formatDay(matrix.dates[ci]) : unit === 'week' ? `Week of ${formatDay(matrix.dates[ci])}` : monthName(matrix.dates[ci]));
+  matrix.tick = (ci) => (unit === 'month' ? monthName(matrix.dates[ci]) : formatDay(matrix.dates[ci]));
   const totalSpecies = matrix.rows.length + matrix.hiddenRows;
   $('heatmap-note').textContent = matrix.rows.length
-    ? `${totalSpecies} species over ${days} day${days === 1 ? '' : 's'}${matrix.hiddenRows ? `, showing the ${matrix.rows.length} heard most` : ''}.`
+    ? `${totalSpecies} species over ${days.toLocaleString()} day${days === 1 ? '' : 's'}${matrix.hiddenRows ? `, showing the ${matrix.rows.length} heard most` : ''}.`
     : 'No detections in this range yet.';
   if (!matrix.rows.length) {
     $('heatmap').innerHTML = '';
@@ -531,7 +540,7 @@ function renderHeatmap() {
   }
   const { max, ramp, color } = charts.heatmap($('heatmap'), { matrix, names: state.names });
   const legend = $('heatmap-legend');
-  legend.innerHTML = '<span>Detections per day</span>';
+  legend.innerHTML = `<span>Detections per ${unit}</span>`;
   const zero = document.createElement('span');
   zero.innerHTML = `<span class="swatch" style="background:var(--seq-0)"></span> 0`;
   legend.appendChild(zero);
@@ -539,13 +548,13 @@ function renderHeatmap() {
     const [lo, hi] = color.invertExtent(c);
     if (lo > max) return;
     const item = document.createElement('span');
-    item.innerHTML = `<span class="swatch" style="background:${c}"></span> ${Math.ceil(lo)}${Math.floor(hi) > Math.ceil(lo) ? `–${Math.floor(hi)}` : ''}`;
+    item.innerHTML = `<span class="swatch" style="background:${c}"></span> ${Math.ceil(lo).toLocaleString()}${Math.floor(hi) > Math.ceil(lo) ? `–${Math.floor(hi).toLocaleString()}` : ''}`;
     legend.appendChild(item);
   });
   charts.table($('heatmap-table'), {
     columns: [
       { label: 'Species', value: (r) => state.names.get(r.id) || r.id },
-      ...dates.map((d, i) => ({ label: formatDay(d), numeric: true, value: (r) => r.values[i] })),
+      ...matrix.dates.map((d, i) => ({ label: matrix.label(i), numeric: true, value: (r) => r.values[i] })),
     ],
     rows: matrix.rows.map((id, i) => ({ id, values: matrix.values[i] })),
   });

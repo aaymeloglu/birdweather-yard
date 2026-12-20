@@ -157,7 +157,7 @@ export function heatmap(el, { matrix, names }) {
       .attr('width', Math.max(0.6, cellW - gap)).attr('height', cellH - 2).attr('rx', cellW > 8 ? 3 : 0)
       .attr('fill', (d) => (d.v ? color(d.v) : css('--seq-0')))
       .on('pointermove', (event, d) => {
-        showTip(`<strong>${name}</strong><br>${formatDay(matrix.dates[d.ci])}: ${d.v} detection${d.v === 1 ? '' : 's'}`, event);
+        showTip(`<strong>${name}</strong><br>${matrix.label ? matrix.label(d.ci) : formatDay(matrix.dates[d.ci])}: ${d.v.toLocaleString()} detection${d.v === 1 ? '' : 's'}`, event);
       })
       .on('pointerleave', hideTip);
   });
@@ -166,7 +166,7 @@ export function heatmap(el, { matrix, names }) {
   const tickIdx = d3.range(0, cols, step);
   svg.append('g').attr('class', 'axis').selectAll('text').data(tickIdx).join('text')
     .attr('x', (ci) => labelW + ci * cellW + cellW / 2).attr('y', top + matrix.rows.length * cellH + 16)
-    .attr('text-anchor', 'middle').text((ci) => formatDay(matrix.dates[ci]));
+    .attr('text-anchor', 'middle').text((ci) => (matrix.tick ? matrix.tick(ci) : formatDay(matrix.dates[ci])));
 
   return { max, ramp, color };
 }

@@ -23,6 +23,7 @@ export const DETECTION_FIELDS = `
 `;
 
 export async function fetchStation(id) {
+  // An unknown ID makes the endpoint answer with a 404 page rather than a GraphQL error.
   const data = await gql(
     `query($id: ID!) { station(id: $id) {
       id name type timezone coords { lat lon }
@@ -30,7 +31,10 @@ export async function fetchStation(id) {
       counts { detections species }
     } }`,
     { id },
-  );
+  ).catch((e) => {
+    if (/returned 404/.test(e.message)) throw new Error(`No station with ID ${id}`);
+    throw e;
+  });
   if (!data.station) throw new Error(`No station with ID ${id}`);
   return data.station;
 }

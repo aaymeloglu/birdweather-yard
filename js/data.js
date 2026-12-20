@@ -99,3 +99,25 @@ export function hourlySeries(nodes, start, end) {
   }
   return out;
 }
+
+// Merge daily heatmap columns into weeks or months when there are more days than pixels to show them.
+export function binColumns(matrix, unit) {
+  if (unit === 'day') return { ...matrix, starts: matrix.dates, unit };
+  const keyOf = unit === 'month'
+    ? (d) => d.slice(0, 7)
+    : (d, i) => Math.floor(i / 7);
+  const starts = [];
+  const index = [];
+  let last = null;
+  matrix.dates.forEach((d, i) => {
+    const k = keyOf(d, i);
+    if (k !== last) { starts.push(d); last = k; }
+    index.push(starts.length - 1);
+  });
+  const values = matrix.values.map((row) => {
+    const out = new Array(starts.length).fill(0);
+    row.forEach((v, i) => { out[index[i]] += v; });
+    return out;
+  });
+  return { ...matrix, dates: starts, starts, values, unit };
+}
