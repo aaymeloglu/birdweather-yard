@@ -297,7 +297,7 @@ async function loadSonogram(det) {
     win.style.display = 'block';
     win.style.left = `${(sc.startTime / buffer.duration) * 100}%`;
     win.style.width = `${((sc.endTime - sc.startTime) / buffer.duration) * 100}%`;
-    $('sono-note').textContent = 'The shaded band is the part BirdNET identified. Tap anywhere on the sonogram to play from there.';
+    $('sono-note').textContent = 'The shaded band is the part BirdNET identified. Tap anywhere to play from there.';
   } catch (e) {
     if (token !== heroLoadToken) return;
     $('sono-note').textContent = `Couldn't load the recording: ${e.message}`;
@@ -392,7 +392,7 @@ function renderToday() {
   const total = state.detections.length;
   $('today-summary').textContent = total
     ? `${sum.length} species and ${total.toLocaleString()} detections since midnight.`
-    : 'Nothing heard yet today. Birds usually start before sunrise.';
+    : 'Nothing heard yet today.';
 
   const list = $('species-list');
   list.innerHTML = '';
@@ -606,7 +606,7 @@ function renderSensors() {
   const since = s.earliestDetectionAt ? new Date(s.earliestDetectionAt) : 0;
   const start = new Date(Math.max(end - sensorDays * 86400000, since - 3600000));
   const bucket = sensorDays <= 1 ? 15 : sensorDays <= 3 ? 30 : 60;
-  $('sensors-note').textContent = `${sensorDays === 1 ? 'The last 24 hours' : `The last ${sensorDays} days`}, from the station's own sensors. Each chart has its own scale.`;
+  $('sensors-note').textContent = `${sensorDays === 1 ? 'The last 24 hours' : `The last ${sensorDays} days`}.`;
   const env = sensors?.environment || [];
   const hourly = sensors?.hourly || [];
   const light = sensors?.light || [];
@@ -634,7 +634,7 @@ function renderSensors() {
     );
   }
   if (light.length) {
-    panels.push({ label: 'Daylight (sensor reading)', points: bucketSeries(light, 'clear', bucket), format: (v) => Math.round(v).toLocaleString(), tick: (v) => (v >= 1000 ? `${v / 1000}k` : v) });
+    panels.push({ label: 'Light level', points: bucketSeries(light, 'clear', bucket), format: (v) => Math.round(v).toLocaleString(), tick: (v) => (v >= 1000 ? `${v / 1000}k` : v) });
   }
   charts.multiples($('sensors'), { panels, domain: [start, end], timeZone: s.timezone });
   const rows = panels[0].points.map((p, i) => ({ t: p.t, values: panels.map((pn) => pn.points[i]?.v) }));

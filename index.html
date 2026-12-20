@@ -28,7 +28,7 @@
   <main id="main" class="wrap">
     <section id="picker" class="picker" hidden aria-labelledby="picker-title">
       <h2 id="picker-title">Choose a BirdWeather station</h2>
-      <p>Search by station name, paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>, or pick one on the map. Bookmark the page once it opens to come straight back.</p>
+      <p>Search by station name, or paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>.</p>
       <form id="picker-form" class="picker-form" role="search">
         <label for="picker-input" class="visually-hidden">Station name, link or ID</label>
         <input id="picker-input" type="search" autocomplete="off" placeholder="Station name, link or ID" required>
@@ -69,7 +69,7 @@
             <button id="play" class="play" type="button" aria-label="Play the call">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 7h10v10H7z"/></svg>
             </button>
-            <span id="sono-note" class="sono-note">The shaded band is the part BirdNET identified. Tap anywhere on the sonogram to play from there.</span>
+            <span id="sono-note" class="sono-note">The shaded band is the part BirdNET identified. Tap anywhere to play from there.</span>
           </figcaption>
         </figure>
       </section>
@@ -82,7 +82,7 @@
 
       <section aria-labelledby="timeline-title">
         <h2 id="timeline-title">Today, hour by hour</h2>
-        <p class="lede">Each tick is one detection. Bolder ticks are more confident. Night is shaded. Tap a tick to hear it.</p>
+        <p class="lede">Each tick is one detection. Bolder ticks are more confident detections. Tap a tick to hear it.</p>
         <div id="timeline" class="chart"></div>
         <details class="table-view"><summary>Show as a table</summary><div id="timeline-table" tabindex="0" role="region" aria-label="Data table"></div></details>
       </section>
@@ -108,8 +108,8 @@
         </div>
 
         <div class="block">
-          <h3>When each one sings</h3>
-          <p class="lede">Detections by time of day, in half-hour steps. Each species has its own scale.</p>
+          <h3>Time of day</h3>
+          <p class="lede">Detections per half hour. Each species has its own scale.</p>
           <div id="songclock" class="chart minis"></div>
           <details class="table-view"><summary>Show as a table</summary><div id="songclock-table" tabindex="0" role="region" aria-label="Data table"></div></details>
         </div>
