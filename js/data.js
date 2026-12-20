@@ -20,6 +20,13 @@ export function summarizeSpecies(detections) {
   return [...by.values()].sort((a, b) => b.count - a.count || b.last - a.last);
 }
 
+// Today's species, by detections ('count') or by most recently heard ('latest'). Returns a new array.
+export function sortSpecies(rows, by) {
+  const out = [...rows];
+  if (by === 'latest') return out.sort((a, b) => b.last - a.last || b.count - a.count);
+  return out.sort((a, b) => b.count - a.count || b.last - a.last);
+}
+
 // Merge new detections into a list, dedupe by id, newest first.
 export function mergeDetections(existing, incoming) {
   const seen = new Set(existing.map((d) => d.id));

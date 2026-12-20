@@ -176,7 +176,7 @@ th button { all: unset; cursor: pointer; }
 th button:focus-visible { outline: 2px solid var(--accent); }
 
 /* Explore */
-.explore-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.explore-head, .section-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
 .periods { border: 0; margin: 0; padding: 3px; display: flex; gap: 2px; background: var(--surface); border-radius: 999px; }
 .periods label { cursor: pointer; }
 .periods input { position: absolute; opacity: 0; pointer-events: none; }

@@ -126,3 +126,15 @@ test('stationLink builds a shareable link that keeps the page path and query', a
   assert.equal(stationLink('45', { pathname: '/', search: '?x=1' }), '/?x=1#station=45');
   assert.equal(stationFromHash(stationLink('678', { pathname: '/', search: '' }).split('#')[1]), '678');
 });
+
+test('sortSpecies orders today by count or by most recently heard', async () => {
+  const { sortSpecies } = await import('../js/data.js');
+  const rows = [
+    { species: { id: 'a' }, count: 9, last: new Date('2026-01-01T08:00:00Z') },
+    { species: { id: 'b' }, count: 2, last: new Date('2026-01-01T12:00:00Z') },
+    { species: { id: 'c' }, count: 5, last: new Date('2026-01-01T10:00:00Z') },
+  ];
+  assert.deepEqual(sortSpecies(rows, 'count').map((r) => r.species.id), ['a', 'c', 'b']);
+  assert.deepEqual(sortSpecies(rows, 'latest').map((r) => r.species.id), ['b', 'c', 'a']);
+  assert.deepEqual(rows.map((r) => r.species.id), ['a', 'b', 'c'], 'input is not reordered');
+});

@@ -75,7 +75,14 @@
       </section>
 
       <section class="today" aria-labelledby="today-title">
-        <h2 id="today-title">Today</h2>
+        <div class="section-head">
+          <h2 id="today-title">Today</h2>
+          <fieldset class="periods" id="today-sort">
+            <legend class="visually-hidden">Sort today's birds</legend>
+            <label><input type="radio" name="today-sort" value="count" checked><span>Most heard</span></label>
+            <label><input type="radio" name="today-sort" value="latest"><span>Latest</span></label>
+          </fieldset>
+        </div>
         <p id="today-summary" class="lede"></p>
         <ol id="species-list" class="species-list"></ol>
       </section>

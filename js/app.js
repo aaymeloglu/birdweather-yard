@@ -7,9 +7,7 @@ import { watchStation } from './live.js';
 import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
 import { localDate, localParts, addDays, daysBetween, formatClock, formatDay, formatHour, ago } from './time.js';
-import {
-  summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours,
-} from './data.js';
+import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours, sortSpecies } from './data.js';
 import * as charts from './charts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -386,6 +384,15 @@ function isNewSpecies(speciesId) {
   return !first || first === state.today;
 }
 
+const TODAY_SORT_KEY = 'birdweather-yard:today-sort';
+let todaySort = localStorage.getItem(TODAY_SORT_KEY) === 'latest' ? 'latest' : 'count';
+document.querySelector(`#today-sort input[value="${todaySort}"]`).checked = true;
+$('today-sort').addEventListener('change', (e) => {
+  todaySort = e.target.value;
+  localStorage.setItem(TODAY_SORT_KEY, todaySort);
+  renderToday();
+});
+
 function renderToday() {
   const s = state.station;
   const sum = summarizeSpecies(state.detections);
@@ -396,8 +403,8 @@ function renderToday() {
 
   const list = $('species-list');
   list.innerHTML = '';
-  const max = sum[0]?.count || 1;
-  for (const row of sum) {
+  const max = Math.max(1, ...sum.map((r) => r.count));
+  for (const row of sortSpecies(sum, todaySort)) {
     const li = document.createElement('li');
     li.className = 'species-row';
     const img = document.createElement('img');
@@ -653,6 +660,7 @@ function renderLifeList() {
   const rows = allTime.topSpecies.map((t) => ({
     name: t.species.commonName,
     sci: t.species.scientificName,
+    url: t.species.ebirdUrl,
     count: t.count,
     first: state.firstHeard.get(String(t.speciesId)) || '',
   }));
@@ -690,7 +698,17 @@ function renderLifeList() {
   const body = t.createTBody();
   for (const r of rows) {
     const tr = body.insertRow();
-    tr.insertCell().textContent = r.name;
+    const nameCell = tr.insertCell();
+    if (r.url) {
+      const a = document.createElement('a');
+      a.href = r.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = r.name;
+      nameCell.appendChild(a);
+    } else {
+      nameCell.textContent = r.name;
+    }
     const sci = tr.insertCell();
     sci.textContent = r.sci;
     sci.style.fontStyle = 'italic';
