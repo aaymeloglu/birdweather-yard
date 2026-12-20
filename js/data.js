@@ -20,6 +20,11 @@ export function summarizeSpecies(detections) {
   return [...by.values()].sort((a, b) => b.count - a.count || b.last - a.last);
 }
 
+// The map repeats sideways; this is the longitude of a point in the copy of the world nearest the view.
+export function nearestLongitude(lon, centerLng) {
+  return lon + 360 * Math.round((centerLng - lon) / 360);
+}
+
 // Today's species, by detections ('count') or by most recently heard ('latest'). Returns a new array.
 export function sortSpecies(rows, by) {
   const out = [...rows];

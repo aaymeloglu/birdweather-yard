@@ -138,3 +138,12 @@ test('sortSpecies orders today by count or by most recently heard', async () => 
   assert.deepEqual(sortSpecies(rows, 'latest').map((r) => r.species.id), ['b', 'c', 'a']);
   assert.deepEqual(rows.map((r) => r.species.id), ['a', 'b', 'c'], 'input is not reordered');
 });
+
+test('nearestLongitude moves a point to the copy of the world nearest the view', async () => {
+  const { nearestLongitude } = await import('../js/data.js');
+  assert.equal(nearestLongitude(-97, 170), 263, 'Texas shows east of the date line when centered on the Pacific');
+  assert.equal(nearestLongitude(139, 170), 139, 'Japan stays put');
+  assert.equal(nearestLongitude(170, -175), -190, 'New Zealand shows west of a view centered just east of the line');
+  assert.equal(nearestLongitude(-97, -100), -97);
+  assert.equal(nearestLongitude(10, 540), 370, 'works for centers several worlds over');
+});

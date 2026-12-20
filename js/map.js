@@ -1,6 +1,7 @@
 // Station map for the picker. Leaflet loads only when the picker is shown.
 import { fetchActiveStations, fetchStationSummary } from './api.js';
 import { stationLink } from './station.js';
+import { nearestLongitude } from './data.js';
 
 const LEAFLET = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 const SRI = {
@@ -100,7 +101,12 @@ export async function showStationMap(el, { onOpen, onStatus }) {
   const [L, stations] = await Promise.all([loadLeaflet(), fetchActiveStations()]);
   const located = stations.filter((s) => s.coords && Number.isFinite(s.coords.lat) && Number.isFinite(s.coords.lon));
 
-  const map = L.map(el, { preferCanvas: true, worldCopyJump: true, minZoom: 2, zoomSnap: 0.5 }).setView([25, 0], 2);
+  const map = L.map(el, { preferCanvas: true, worldCopyJump: true, zoomSnap: 0.5 });
+  // Don't zoom out past one world's width: the tiles would repeat but each dot is drawn only once.
+  const fitWorld = () => map.setMinZoom(Math.max(1, Math.log2(el.clientWidth / 256)));
+  fitWorld();
+  map.on('resize', fitWorld);
+  map.setView([25, 0], map.getMinZoom());
   tiles(L).addTo(map);
   const renderer = L.canvas({ padding: 0.5, tolerance: 6 });
   const fill = cssVar('--seq-4');
@@ -124,6 +130,23 @@ export async function showStationMap(el, { onOpen, onStatus }) {
   };
   map.on('zoomend', resize);
   resize();
+
+  // Leaflet draws each dot once, in the world between -180 and 180. Near the date line the view shows the
+  // next copy over, so move each dot to the copy nearest the center as the map pans.
+  let wrapQueued = false;
+  const wrap = () => {
+    wrapQueued = false;
+    const c = map.getCenter().lng;
+    markers.forEach((m, i) => {
+      const s = located[i];
+      const lng = nearestLongitude(s.coords.lon, c);
+      if (m.getLatLng().lng !== lng) m.setLatLng([s.coords.lat, lng]);
+    });
+  };
+  map.on('move', () => {
+    if (!wrapQueued) { wrapQueued = true; requestAnimationFrame(wrap); }
+  });
+  wrap();
 
   onStatus(`${located.length.toLocaleString()} stations heard birds in the last 24 hours. Tap a dot to see what one is hearing.`);
   return map;
