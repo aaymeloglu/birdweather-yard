@@ -2,7 +2,7 @@ import {
   fetchStation, searchStations, fetchDetections, fetchLatestDetections,
   fetchSensorsNow, fetchSensorHistory, fetchRollups, fetchLight,
 } from './api.js';
-import { currentStationId, selectStation, forgetStation, parseStationInput } from './station.js';
+import { currentStationId, selectStation, forgetStation, parseStationInput, birdLink } from './station.js';
 import { watchStation } from './live.js';
 import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
@@ -230,7 +230,10 @@ function setHero(det, { pinned, animate = false } = {}) {
     return;
   }
   const sp = det.species;
-  $('hero-name').textContent = sp.commonName;
+  const heroLink = document.createElement('a');
+  heroLink.href = birdLink(sp.id);
+  heroLink.textContent = sp.commonName;
+  $('hero-name').replaceChildren(heroLink);
   $('hero-sci').textContent = sp.scientificName;
   const img = $('hero-photo');
   img.src = sp.imageUrl || sp.thumbnailUrl || '';
@@ -429,7 +432,10 @@ function renderToday() {
     const text = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'species-name';
-    name.textContent = row.species.commonName;
+    const link = document.createElement('a');
+    link.href = birdLink(row.species.id);
+    link.textContent = row.species.commonName;
+    name.appendChild(link);
     const sub = document.createElement('div');
     sub.className = 'species-sub';
     sub.textContent = row.count === 1

@@ -10,7 +10,7 @@ const SRI = {
 };
 
 let leafletPromise = null;
-function loadLeaflet() {
+export function loadLeaflet() {
   leafletPromise ||= new Promise((resolve, reject) => {
     const css = document.createElement('link');
     css.rel = 'stylesheet';
@@ -36,7 +36,7 @@ function cssVar(name) {
 }
 
 // OpenStreetMap's own tiles need no key; CSS tones them down to match the page.
-function tiles(L) {
+export function tiles(L) {
   return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
     referrerPolicy: 'strict-origin-when-cross-origin',

@@ -8,6 +8,8 @@
   --axis: #b9c4bc;
   --accent: #b3261e;
   --night: rgba(31, 42, 36, 0.06);
+  --heat-lo: #a9d6c2;
+  --heat-hi: #0b4f3c;
   --sky-alpha: 0.22;
   --future: rgba(238, 242, 236, 0.7);
   --window: rgba(47, 110, 91, 0.16);
@@ -34,6 +36,8 @@
     --axis: #3a4a41;
     --accent: #ef6a5f;
     --night: rgba(0, 0, 0, 0.28);
+    --heat-lo: #2c6652;
+    --heat-hi: #c4f2dd;
     --sky-alpha: 0.07;
     --future: rgba(18, 26, 22, 0.6);
     --window: rgba(134, 199, 174, 0.14);
@@ -235,8 +239,8 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .station-map .leaflet-popup-content-wrapper, .station-map .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
 .station-map .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--sans); }
 .station-map .leaflet-container a { color: inherit; }
-.station-map .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
-.station-map .leaflet-control-attribution a { color: var(--ink-2); }
+.species-map .leaflet-control-attribution, .station-map .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
+.species-map .leaflet-control-attribution a, .station-map .leaflet-control-attribution a { color: var(--ink-2); }
 .map-pop-name { display: block; font-family: var(--serif); font-size: 1.1rem; line-height: 1.2; }
 .map-pop-sub { color: var(--ink-2); margin-top: 2px; }
 .map-pop-today { margin-top: 8px; }
@@ -246,10 +250,10 @@ th button:focus-visible { outline: 2px solid var(--accent); }
   background: var(--ink); color: var(--paper); text-align: center; text-decoration: none;
 }
 .leaflet-container { font-family: var(--sans); }
-.station-map .leaflet-tile-pane { filter: grayscale(1) contrast(0.85) brightness(1.06); }
+.station-map .leaflet-tile-pane, .species-map .leaflet-tile-pane { filter: grayscale(1) contrast(0.85) brightness(1.06); }
 @media (prefers-color-scheme: dark) {
-  .station-map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.8) brightness(0.75); }
-  .station-map .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--grid); }
+  .station-map .leaflet-tile-pane, .species-map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.8) brightness(0.75); }
+  .station-map .leaflet-bar a, .species-map .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--grid); }
 }
 
 .error { color: var(--accent); font-weight: 600; }
@@ -268,3 +272,44 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Species page */
+.back-link { color: var(--ink-2); text-decoration: none; }
+.back-link:hover { color: var(--ink); text-decoration: underline; }
+.bird-search { position: relative; }
+.bird-search input {
+  font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); width: min(280px, 70vw);
+}
+.bird-search-results {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; list-style: none; margin: 0; padding: 4px; min-width: 100%;
+  background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.bird-search-results a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.bird-search-results a:hover, .bird-search-results a:focus { background: var(--seq-0); }
+.sci-small { font-family: var(--serif); font-style: italic; color: var(--ink-2); }
+.bird-head { margin-top: 20px; }
+.bird-head h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); }
+.bird-links { display: flex; gap: 16px; margin: 10px 0 0; }
+.bird-links a { color: var(--ink-2); }
+.bird-links a:hover { color: var(--ink); }
+.bird-summary { max-width: 68ch; margin: 22px 0 0; }
+.bird-credit { color: var(--ink-2); font-size: 0.85rem; margin: 10px 0 0; }
+.bird-credit a { color: inherit; }
+.species-map {
+  height: clamp(320px, 56vh, 560px); border-radius: 8px; overflow: hidden; background: var(--surface); border: 1px solid var(--grid);
+}
+.heat-canvas { pointer-events: none; }
+.player { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.player .play:disabled { opacity: 0.4; cursor: default; }
+.player-track { flex: 1; min-width: 0; }
+.player-week { margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+.player input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+.heat-scale { display: inline-block; width: 120px; height: 10px; border-radius: 3px; background: linear-gradient(to right, var(--heat-lo), var(--heat-hi)); }
+.recordings { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.recording .sono { margin-top: 12px; }
+.recording .sono-frame { height: 120px; }
+#mine-weeks { margin-bottom: 8px; }
+.species-name a { color: inherit; text-decoration: none; }
+.species-name a:hover { text-decoration: underline; }
+.hero-text h2 a { color: inherit; text-decoration: none; }
+.hero-text h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }

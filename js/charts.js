@@ -325,3 +325,118 @@ export function table(el, { columns, rows, caption }) {
   });
   el.appendChild(t);
 }
+
+// Share of stations that heard a species, week by week. A marker shows the week on the map; tap to move it.
+export function yearCurve(el, { weeks, shares, index, onPick }) {
+  el.innerHTML = '';
+  const w = width(el);
+  const h = 84;
+  const pad = { l: 40, r: 8, t: 8, b: 20 };
+  const x = d3.scaleLinear().domain([0, weeks.length - 1]).range([pad.l, w - pad.r]);
+  const max = d3.max(shares, (s) => s ?? 0) || 0.01;
+  const y = d3.scaleLinear().domain([0, max]).nice(2).range([h - pad.b, pad.t]);
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const dayFmt = (iso, opts) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...opts }).format(new Date(`${iso}T12:00:00Z`));
+
+  const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('role', 'img')
+    .attr('aria-label', 'Share of stations that heard it, week by week over the past year');
+  svg.append('g').selectAll('line').data(y.ticks(2)).join('line')
+    .attr('x1', pad.l).attr('x2', w - pad.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).attr('stroke', css('--grid'));
+  svg.append('g').attr('class', 'axis').selectAll('text').data(y.ticks(2)).join('text')
+    .attr('x', pad.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end').text(pct);
+  // Month labels where a month begins.
+  const months = weeks.map((wk, i) => ({ i, m: wk.to.slice(0, 7) })).filter((d, i, a) => i > 0 && d.m !== a[i - 1].m);
+  const room = Math.floor((w - pad.l - pad.r) / 34);
+  const step = Math.ceil(months.length / room);
+  svg.append('g').attr('class', 'axis').selectAll('text').data(months.filter((_, i) => i % step === 0)).join('text')
+    .attr('x', (d) => x(d.i)).attr('y', h - 4).attr('text-anchor', 'middle')
+    .text((d) => dayFmt(`${d.m}-15`, { month: 'short' }));
+  const pts = shares.map((s, i) => ({ i, s }));
+  svg.append('path').datum(pts)
+    .attr('d', d3.area().defined((d) => d.s != null).x((d) => x(d.i)).y0(y(0)).y1((d) => y(d.s)).curve(d3.curveMonotoneX))
+    .attr('fill', css('--seq-1')).attr('fill-opacity', 0.35);
+  svg.append('path').datum(pts)
+    .attr('d', d3.line().defined((d) => d.s != null).x((d) => x(d.i)).y((d) => y(d.s)).curve(d3.curveMonotoneX))
+    .attr('fill', 'none').attr('stroke', css('--seq-4')).attr('stroke-width', 2);
+  svg.append('line').attr('x1', pad.l).attr('x2', w - pad.r).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', css('--axis'));
+
+  const marker = svg.append('g');
+  marker.append('line').attr('y1', pad.t - 4).attr('y2', h - pad.b).attr('stroke', css('--accent')).attr('stroke-width', 2);
+  const dot = marker.append('circle').attr('r', 4).attr('fill', css('--accent')).attr('stroke', css('--surface')).attr('stroke-width', 2);
+  const place = (i) => {
+    marker.attr('transform', `translate(${x(i)},0)`);
+    const s = shares[i];
+    dot.attr('cy', s == null ? y(0) : y(s)).style('display', s == null ? 'none' : null);
+  };
+  place(index);
+
+  const at = (event) => Math.max(0, Math.min(weeks.length - 1, Math.round(x.invert(d3.pointer(event)[0]))));
+  svg.append('rect').attr('x', pad.l).attr('y', 0).attr('width', w - pad.l - pad.r).attr('height', h - pad.b)
+    .attr('fill', 'transparent').style('cursor', 'pointer')
+    .on('pointermove', (event) => {
+      const i = at(event);
+      const s = shares[i];
+      showTip(`<strong>Week of ${dayFmt(weeks[i].from, { month: 'short', day: 'numeric' })}</strong><br>${s == null ? 'Loading' : `${pct(s)} of stations heard it`}`, event);
+    })
+    .on('pointerleave', hideTip)
+    .on('click', (event) => onPick(at(event)));
+  return { place };
+}
+
+// Detections by half hour of local time, as bars.
+export function timeOfDay(el, { bins, label }) {
+  el.innerHTML = '';
+  const w = width(el);
+  const h = 150;
+  const pad = { l: 44, r: 8, t: 8, b: 22 };
+  const x = d3.scaleLinear().domain([0, 24]).range([pad.l, w - pad.r]);
+  const max = d3.max(bins, (b) => b.count) || 1;
+  const y = d3.scaleLinear().domain([0, max]).nice(3).range([h - pad.b, pad.t]);
+  const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('role', 'img').attr('aria-label', label);
+  svg.append('g').selectAll('line').data(y.ticks(3)).join('line')
+    .attr('x1', pad.l).attr('x2', w - pad.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).attr('stroke', css('--grid'));
+  svg.append('g').attr('class', 'axis').selectAll('text').data(y.ticks(3)).join('text')
+    .attr('x', pad.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end').text((d) => d3.format('~s')(d));
+  const bw = Math.max(1, x(0.5) - x(0) - 2);
+  svg.append('g').selectAll('rect').data(bins).join('rect')
+    .attr('x', (b) => x(b.key) + 1).attr('width', bw)
+    .attr('y', (b) => y(b.count)).attr('height', (b) => Math.max(0, y(0) - y(b.count)))
+    .attr('rx', Math.min(3, bw / 2)).attr('fill', css('--seq-4'))
+    .on('pointermove', (event, b) => {
+      const hh = Math.floor(b.key);
+      const t = `${((hh + 11) % 12) + 1}:${b.key % 1 ? '30' : '00'} ${hh < 12 ? 'AM' : 'PM'}`;
+      showTip(`<strong>${t}</strong><br>${b.count.toLocaleString()} detections`, event);
+    })
+    .on('pointerleave', hideTip);
+  svg.append('line').attr('x1', pad.l).attr('x2', w - pad.r).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', css('--axis'));
+  const ticks = w < 560 ? [0, 6, 12, 18, 24] : d3.range(0, 25, 3);
+  svg.append('g').attr('class', 'axis').selectAll('text').data(ticks).join('text')
+    .attr('x', (d) => x(d)).attr('y', h - 4).attr('text-anchor', 'middle').text((d) => formatHour(d));
+}
+
+// Detections per week at one station, under the same months as the year curve.
+export function weekBars(el, { weeks, values, label }) {
+  el.innerHTML = '';
+  const w = width(el);
+  const h = 72;
+  const pad = { l: 40, r: 8, t: 6, b: 20 };
+  const x = d3.scaleBand().domain(d3.range(weeks.length)).range([pad.l, w - pad.r]).paddingInner(0.2);
+  const max = d3.max(values) || 1;
+  const y = d3.scaleLinear().domain([0, max]).nice(2).range([h - pad.b, pad.t]);
+  const dayFmt = (iso, opts) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...opts }).format(new Date(`${iso}T12:00:00Z`));
+  const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('role', 'img').attr('aria-label', label);
+  svg.append('g').attr('class', 'axis').selectAll('text').data(y.ticks(2)).join('text')
+    .attr('x', pad.l - 6).attr('y', (d) => y(d) + 4).attr('text-anchor', 'end').text((d) => d3.format('~s')(d));
+  svg.append('g').selectAll('rect').data(values.map((v, i) => ({ v, i }))).join('rect')
+    .attr('x', (d) => x(d.i)).attr('width', x.bandwidth())
+    .attr('y', (d) => y(d.v)).attr('height', (d) => Math.max(0, y(0) - y(d.v)))
+    .attr('rx', Math.min(2, x.bandwidth() / 2)).attr('fill', css('--seq-4'))
+    .on('pointermove', (event, d) => showTip(`<strong>Week of ${dayFmt(weeks[d.i].from, { month: 'short', day: 'numeric' })}</strong><br>${d.v.toLocaleString()} detection${d.v === 1 ? '' : 's'}`, event))
+    .on('pointerleave', hideTip);
+  svg.append('line').attr('x1', pad.l).attr('x2', w - pad.r).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', css('--axis'));
+  const months = weeks.map((wk, i) => ({ i, m: wk.to.slice(0, 7) })).filter((d, i, a) => i > 0 && d.m !== a[i - 1].m);
+  const step = Math.ceil(months.length / Math.floor((w - pad.l - pad.r) / 34));
+  svg.append('g').attr('class', 'axis').selectAll('text').data(months.filter((_, i) => i % step === 0)).join('text')
+    .attr('x', (d) => x(d.i) + x.bandwidth() / 2).attr('y', h - 4).attr('text-anchor', 'middle')
+    .text((d) => dayFmt(`${d.m}-15`, { month: 'short' }));
+}

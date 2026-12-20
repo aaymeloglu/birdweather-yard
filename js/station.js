@@ -42,3 +42,13 @@ export function forgetStation() {
   localStorage.removeItem(KEY);
   history.replaceState(null, '', location.pathname + location.search);
 }
+
+// Species pages live at bird.html#species=<id>.
+export function speciesFromHash(hash) {
+  const id = new URLSearchParams(String(hash || '').replace(/^#/, '')).get('species');
+  return id && /^\d+$/.test(id.trim()) ? id.trim() : null;
+}
+
+export function birdLink(id) {
+  return `bird.html#species=${encodeURIComponent(id)}`;
+}

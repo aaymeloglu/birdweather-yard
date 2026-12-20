@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bird</title>
+  <meta name="description" content="Where and when one bird species is heard across BirdWeather stations.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 22c6-1 9-6 12-11 2 3 6 5 12 5-4 4-9 7-16 7-3 0-6 0-8-1z' fill='%232f6e5b'/%3E%3C/svg%3E">
+</head>
+<body class="bird-page">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a id="back" class="back-link" href="./">Choose a station</a>
+      <form id="bird-search" class="bird-search" role="search">
+        <label for="bird-search-input" class="visually-hidden">Find another bird</label>
+        <input id="bird-search-input" type="search" autocomplete="off" placeholder="Find another bird">
+        <ul id="bird-search-results" class="bird-search-results" hidden></ul>
+      </form>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="bird-head" aria-labelledby="bird-name">
+      <div class="hero-bird">
+        <img id="bird-photo" class="hero-photo" alt="" width="132" height="132">
+        <div class="hero-text">
+          <h1 id="bird-name">Loading</h1>
+          <p id="bird-sci" class="sci"></p>
+          <p id="bird-links" class="bird-links"></p>
+        </div>
+      </div>
+      <p id="bird-summary" class="bird-summary"></p>
+      <p id="bird-credit" class="bird-credit"></p>
+    </section>
+
+    <section aria-labelledby="year-title">
+      <h2 id="year-title">Through the year</h2>
+      <p class="lede">Where BirdWeather stations heard it, week by week. Deeper color means more of the stations nearby heard it.</p>
+      <div id="year-map" class="species-map" role="region" aria-label="Map of where it was heard"></div>
+      <div class="player">
+        <button id="year-play" class="play" type="button" aria-label="Play the year" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <div class="player-track">
+          <p id="year-week" class="player-week" aria-live="polite">Loading the year</p>
+          <input id="year-slider" type="range" min="0" max="51" value="51" step="1" aria-label="Week" disabled>
+        </div>
+      </div>
+      <div id="year-curve" class="chart"></div>
+      <div id="year-legend" class="legend"></div>
+    </section>
+
+    <section id="mine" aria-labelledby="mine-title" hidden>
+      <h2 id="mine-title"></h2>
+      <p id="mine-note" class="lede"></p>
+      <div id="mine-weeks" class="chart"></div>
+      <ol id="mine-recordings" class="recordings"></ol>
+    </section>
+
+    <section aria-labelledby="tod-title">
+      <h2 id="tod-title">Time of day</h2>
+      <p class="lede">Detections at all stations over the past year, by local time.</p>
+      <div id="tod" class="chart"></div>
+    </section>
+
+    <section aria-labelledby="best-title">
+      <h2 id="best-title">Best recordings</h2>
+      <p class="lede">The highest-scoring recordings of it on BirdWeather.</p>
+      <ol id="best" class="recordings"></ol>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Recordings and data from <a id="bw-link" href="https://app.birdweather.com" rel="noopener">BirdWeather</a>. Map tiles from OpenStreetMap.</p>
+  </footer>
+
+  <script type="module" src="js/bird.js"></script>
+</body>
+</html>

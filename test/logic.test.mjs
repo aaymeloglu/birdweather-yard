@@ -197,3 +197,64 @@ test('skyColor fades color out when the light is too dim to read', async () => {
   const sky = skyDays(nodes, 'UTC', { minutes: 10 });
   assert.ok(skyColor(sky.days[0].cells[30], sky).c < 0.03, 'a few counts of noise stay gray');
 });
+
+test('yearWeeks gives back-to-back seven-day windows ending today', async () => {
+  const { yearWeeks } = await import('../js/heat.js');
+  const w = yearWeeks('2026-03-10', 3);
+  assert.deepEqual(w, [
+    { from: '2026-02-18', to: '2026-02-24' },
+    { from: '2026-02-25', to: '2026-03-03' },
+    { from: '2026-03-04', to: '2026-03-10' },
+  ]);
+  assert.equal(yearWeeks('2026-03-10').length, 52);
+});
+
+test('shareGrid shows the share of nearby listening stations that heard the bird', async () => {
+  const { density, shareGrid } = await import('../js/heat.js');
+  // Ten stations in each of two clusters; all of the left cluster heard it, one of the right did.
+  const left = Array.from({ length: 10 }, (_, i) => ({ x: 20 + (i % 3), y: 20 + Math.floor(i / 3) }));
+  const right = Array.from({ length: 10 }, (_, i) => ({ x: 80 + (i % 3), y: 20 + Math.floor(i / 3) }));
+  const opts = { width: 100, height: 40, cell: 4, radius: 1.5 };
+  const g = shareGrid(density([...left, right[0]], opts), density([...left, ...right], opts));
+  const at = (x, y) => Math.floor(y / 4) * g.w + Math.floor(x / 4);
+  assert.ok(g.share[at(21, 21)] > 0.95, `left cluster near 1 (${g.share[at(21, 21)]})`);
+  assert.ok(g.share[at(81, 21)] < 0.2, `right cluster low (${g.share[at(81, 21)]})`);
+  assert.equal(g.cover[at(50, 21)], 0, 'no stations in the middle, no cover');
+  assert.equal(g.cover[at(21, 21)], 1, 'a cluster is full cover');
+});
+
+test('a lone station is full cover at its own cell, fading with distance; weights carry through', async () => {
+  const { density, shareGrid } = await import('../js/heat.js');
+  const opts = { width: 80, height: 80, cell: 4, radius: 2 };
+  const g = shareGrid(density([{ x: 40, y: 40, w: 0.5 }, { x: -500, y: 5 }], opts), density([{ x: 40, y: 40 }], opts));
+  const i = 10 * g.w + 10;
+  assert.ok(Math.abs(g.cover[i] - 1) < 1e-6);
+  assert.ok(Math.abs(g.share[i] - 0.5) < 1e-6);
+  assert.ok(g.cover[i + 3] < g.cover[i + 1] && g.cover[i + 1] < 1, 'cover fades');
+});
+
+test('dropIsolated removes a station with no other station hearing it nearby', async () => {
+  const { dropIsolated } = await import('../js/heat.js');
+  const a = { lat: 40, lon: -100 };
+  const b = { lat: 42, lon: -101 }; // about 230 km from a
+  const far = { lat: -15, lon: -55 };
+  assert.deepEqual(dropIsolated([a, b, far], 800), [a, b]);
+  assert.deepEqual(dropIsolated([a], 800), []);
+  assert.deepEqual(dropIsolated([a, { lat: 48, lon: -100 }], 800), [], 'about 890 km apart is too far');
+});
+
+test('species pages are addressed by #species=<id>', async () => {
+  const { speciesFromHash, birdLink } = await import('../js/station.js');
+  assert.equal(speciesFromHash('#species=72'), '72');
+  assert.equal(speciesFromHash('#species=abc'), null);
+  assert.equal(speciesFromHash(''), null);
+  assert.equal(birdLink('72'), 'bird.html#species=72');
+  assert.equal(speciesFromHash(`#${birdLink('15').split('#')[1]}`), '15');
+});
+
+test('weekTotals adds daily counts into the year\'s weeks', async () => {
+  const { yearWeeks, weekTotals } = await import('../js/heat.js');
+  const weeks = yearWeeks('2026-03-14', 2);
+  const days = [{ date: '2026-03-14', total: 2 }, { date: '2026-03-08', total: 5 }, { date: '2026-03-07', total: 1 }, { date: '2026-01-01', total: 9 }];
+  assert.deepEqual(weekTotals(weeks, days), [1, 7]);
+});

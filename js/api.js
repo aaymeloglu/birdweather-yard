@@ -1,3 +1,5 @@
+import { addDays } from './time.js';
+
 // BirdWeather public GraphQL API. No key needed; CORS is open.
 export const GRAPHQL_URL = 'https://app.birdweather.com/graphql';
 export const CABLE_URL = 'wss://cable.birdweather.com/cable';
@@ -154,4 +156,115 @@ export async function fetchRollups(id, period) {
     { ids: [id], period },
   );
   return data;
+}
+
+// ---------- Species page ----------
+
+export async function fetchSpecies(id) {
+  const data = await gql(
+    `query($id: ID!) { species(id: $id) {
+      id commonName scientificName imageUrl imageCredit imageLicense ebirdUrl wikipediaUrl wikipediaSummary birdweatherUrl
+    } }`,
+    { id },
+  );
+  return data.species;
+}
+
+export async function searchSpecies(query) {
+  const data = await gql(
+    `query($q: String) { searchSpecies(query: $q, first: 8) { nodes { id commonName scientificName thumbnailUrl } } }`,
+    { q: query },
+  );
+  return data.searchSpecies.nodes;
+}
+
+// Stations that heard the species in one week, with how often (BirdWeather caps this at a few a day).
+// A deleted station can make BirdWeather reject the whole week; then it's fetched a day at a time.
+export async function fetchSpeciesWeek(id, { from, to }) {
+  const one = async (p) => {
+    const data = await gql(
+      `query($id: ID!, $p: InputDuration) { species(id: $id) { stations(period: $p) { count station { coords { lat lon } } } } }`,
+      { id, p },
+    );
+    return data.species.stations.filter((s) => s.station?.coords).map((s) => ({ ...s.station.coords, count: s.count }));
+  };
+  try {
+    return await one({ from, to });
+  } catch {
+    const byPlace = new Map();
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const day = await one({ from: d, to: d }).catch(() => []);
+      for (const s of day) {
+        const k = `${s.lat},${s.lon}`;
+        byPlace.set(k, { ...s, count: (byPlace.get(k)?.count || 0) + s.count });
+      }
+    }
+    return [...byPlace.values()];
+  }
+}
+
+// Every station that recorded anything in the past year.
+export async function fetchListeningStations({ maxPages = 5 } = {}) {
+  const out = [];
+  let after = null;
+  for (let page = 0; page < maxPages; page++) {
+    const data = await gql(
+      `query($after: String) { stations(first: 10000, after: $after, period: { count: 365, unit: "day" }) {
+        pageInfo { hasNextPage endCursor }
+        nodes { coords { lat lon } }
+      } }`,
+      { after },
+    );
+    for (const n of data.stations.nodes) if (n.coords) out.push(n.coords);
+    if (!data.stations.pageInfo.hasNextPage) break;
+    after = data.stations.pageInfo.endCursor;
+  }
+  return out;
+}
+
+// How many stations recorded anything in each week. Finished weeks never change, so they're kept in localStorage.
+const WEEK_TOTALS_KEY = 'birdweather-yard:week-stations';
+export async function fetchWeekStationTotals(weeks) {
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(WEEK_TOTALS_KEY)) || {}; } catch { cache = {}; }
+  const last = weeks.at(-1).from;
+  const missing = weeks.filter((w) => w.from === last || cache[w.from] == null);
+  if (missing.length) {
+    const fields = missing.map((w, i) => `w${i}: counts(period: { from: "${w.from}", to: "${w.to}" }) { stations }`).join(' ');
+    const data = await gql(`{ ${fields} }`);
+    missing.forEach((w, i) => { cache[w.from] = data[`w${i}`].stations; });
+    const keep = Object.fromEntries(weeks.filter((w) => w.from !== last).map((w) => [w.from, cache[w.from]]));
+    try { localStorage.setItem(WEEK_TOTALS_KEY, JSON.stringify(keep)); } catch { /* storage full or blocked */ }
+  }
+  return weeks.map((w) => cache[w.from]);
+}
+
+export async function fetchTimeOfDay(id) {
+  const data = await gql(
+    `query($id: ID) { timeOfDayDetectionCounts(speciesId: $id, period: { count: 365, unit: "day" }) { bins { key count } } }`,
+    { id },
+  );
+  return data.timeOfDayDetectionCounts[0]?.bins || [];
+}
+
+export async function fetchTopRecordings(id, count = 4) {
+  const data = await gql(
+    `query($id: ID!, $n: Int) { species(id: $id) { topDetections(first: $n, hasSoundscape: true) { nodes {
+      ${DETECTION_FIELDS} station { name state country timezone }
+    } } } }`,
+    { id, n: count },
+  );
+  return data.species.topDetections.nodes;
+}
+
+export async function fetchSpeciesAtStation(speciesId, stationId) {
+  const data = await gql(
+    `query($sp: ID!, $st: ID!, $sps: [ID!], $sts: [ID!]) {
+      station(id: $st) { id name timezone }
+      dailyDetectionCounts(period: { count: 365, unit: "day" }, speciesIds: $sps, stationIds: $sts) { date total }
+      detections(first: 3, speciesId: $sp, stationIds: $sts) { nodes { ${DETECTION_FIELDS} station { name timezone } } }
+    }`,
+    { sp: speciesId, st: stationId, sps: [speciesId], sts: [stationId] },
+  );
+  return { station: data.station, days: data.dailyDetectionCounts, recent: data.detections.nodes };
 }
