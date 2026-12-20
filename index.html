@@ -28,7 +28,7 @@
   <main id="main" class="wrap">
     <section id="picker" class="picker" hidden aria-labelledby="picker-title">
       <h2 id="picker-title">Choose a BirdWeather station</h2>
-      <p>Search by station name, or paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>. Bookmark the page once it opens to come straight back.</p>
+      <p>Search by station name, paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>, or pick one on the map. Bookmark the page once it opens to come straight back.</p>
       <form id="picker-form" class="picker-form" role="search">
         <label for="picker-input" class="visually-hidden">Station name, link or ID</label>
         <input id="picker-input" type="search" autocomplete="off" placeholder="Station name, link or ID" required>
@@ -36,6 +36,12 @@
       </form>
       <p id="picker-message" class="picker-message" aria-live="polite"></p>
       <ul id="picker-results" class="picker-results"></ul>
+      <div class="map-head">
+        <h3>Or find one on the map</h3>
+        <button id="near-me" class="link-button" type="button" hidden>Show stations near me</button>
+      </div>
+      <p id="map-status" class="map-status" aria-live="polite"></p>
+      <div id="station-map" class="station-map" role="region" aria-label="Map of BirdWeather stations"></div>
     </section>
 
     <div id="yard" hidden>

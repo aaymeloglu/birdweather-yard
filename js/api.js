@@ -47,6 +47,37 @@ export async function searchStations(query) {
   return data.stations.nodes;
 }
 
+// Every station that heard a bird in the last day, for the map. The API returns at most 10,000 per page.
+export async function fetchActiveStations({ maxPages = 5 } = {}) {
+  const out = [];
+  let after = null;
+  for (let page = 0; page < maxPages; page++) {
+    const data = await gql(
+      `query($after: String) { stations(first: 10000, after: $after, period: { count: 1, unit: "day" }) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id name type coords { lat lon } }
+      } }`,
+      { after },
+    );
+    out.push(...data.stations.nodes);
+    if (!data.stations.pageInfo.hasNextPage) break;
+    after = data.stations.pageInfo.endCursor;
+  }
+  return out;
+}
+
+export async function fetchStationSummary(id) {
+  const data = await gql(
+    `query($id: ID!) { station(id: $id) {
+      name type state country
+      counts(period: { count: 1, unit: "day" }) { detections species }
+      topSpecies(limit: 3, period: { count: 1, unit: "day" }) { count species { commonName } }
+    } }`,
+    { id },
+  );
+  return data.station;
+}
+
 // All detections between two local dates (inclusive), newest first.
 // The API returns at most 100 per page.
 export async function fetchDetections(id, from, to, timezone, { maxPages = 50 } = {}) {

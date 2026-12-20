@@ -203,7 +203,7 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .life td:first-child { font-family: var(--serif); font-weight: 600; font-size: 1rem; }
 
 /* Picker */
-.picker { margin-top: 32px; max-width: 640px; }
+.picker { margin-top: 32px; }
 .picker p { color: var(--ink-2); }
 .picker-form { display: flex; gap: 8px; margin-top: 16px; }
 .picker-form input {
@@ -218,6 +218,33 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 }
 .picker-results button:hover { background: var(--seq-0); }
 .picker-results .where { color: var(--ink-2); }
+
+/* Station map */
+.picker > p, .picker-form, .picker-results, .picker-message { max-width: 640px; }
+.map-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 40px; }
+.map-status { color: var(--ink-2); margin: 6px 0 12px; min-height: 1.5em; }
+.station-map {
+  height: clamp(360px, 62vh, 640px); border-radius: 8px; overflow: hidden; background: var(--surface);
+  border: 1px solid var(--grid);
+}
+.station-map .leaflet-popup-content-wrapper, .station-map .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
+.station-map .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--sans); }
+.station-map .leaflet-container a { color: inherit; }
+.station-map .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
+.station-map .leaflet-control-attribution a { color: var(--ink-2); }
+.map-pop-name { display: block; font-family: var(--serif); font-size: 1.1rem; line-height: 1.2; }
+.map-pop-sub { color: var(--ink-2); margin-top: 2px; }
+.map-pop-today { margin-top: 8px; }
+.map-pop-top { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); }
+.map-pop-open {
+  margin-top: 10px; font: inherit; padding: 8px 12px; border-radius: 8px; border: 0; background: var(--ink); color: var(--paper); cursor: pointer; width: 100%;
+}
+.leaflet-container { font-family: var(--sans); }
+.station-map .leaflet-tile-pane { filter: grayscale(1) contrast(0.85) brightness(1.06); }
+@media (prefers-color-scheme: dark) {
+  .station-map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.8) brightness(0.75); }
+  .station-map .leaflet-bar a { background: var(--surface); color: var(--ink); border-color: var(--grid); }
+}
 
 .error { color: var(--accent); font-weight: 600; }
 .footer { color: var(--ink-2); font-size: 0.88rem; padding-bottom: 40px; padding-top: 24px; }

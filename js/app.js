@@ -61,6 +61,19 @@ function showPicker() {
   $('picker').hidden = false;
   $('yard').hidden = true;
   $('picker-input').focus();
+  const status = (text) => { $('map-status').textContent = text; };
+  import('./map.js')
+    .then(async ({ showStationMap, nearMe }) => {
+      const map = await showStationMap($('station-map'), { onOpen: selectStation, onStatus: status });
+      if (!map) return;
+      const btn = $('near-me');
+      btn.hidden = false;
+      btn.addEventListener('click', () => nearMe(map, status));
+    })
+    .catch((e) => {
+      status(`The map couldn't load. Search by name above instead. (${e.message})`);
+      $('station-map').hidden = true;
+    });
 }
 
 $('picker-form').addEventListener('submit', async (e) => {
