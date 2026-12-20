@@ -201,6 +201,14 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .panel { margin: 0 0 10px; }
 .panel figcaption { display: flex; justify-content: space-between; font-size: 0.92rem; color: var(--ink-2); }
 .panel-now { color: var(--ink); font-weight: 600; }
+.sky-row { display: flex; align-items: center; margin-top: 4px; position: relative; }
+.sky-day { position: absolute; left: 0; text-align: right; padding-right: 8px; box-sizing: border-box; white-space: nowrap; font-size: 0.8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sky-row canvas { display: block; border-radius: 4px; background: var(--grid); touch-action: pan-y; }
+.sky-axis { position: relative; height: 18px; margin-top: 4px; font-size: 0.75rem; color: var(--ink-2); }
+.sky-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.sky-axis span:first-child { transform: none; }
+.sky-axis span:last-child { transform: translateX(-100%); }
+.panel.sky { margin-bottom: 18px; }
 
 .life { max-height: 520px; overflow: auto; }
 .life td:first-child { font-family: var(--serif); font-weight: 600; font-size: 1rem; }

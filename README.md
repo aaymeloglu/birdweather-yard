@@ -1,6 +1,6 @@
 # Yard birds
 
-A live page for any [BirdWeather](https://app.birdweather.com) station: who's singing right now, today's species with playable clips drawn as field-guide sonograms, and history over time (species by day, time-of-day patterns, the station's own sensor readings, and a life list).
+A live page for any [BirdWeather](https://app.birdweather.com) station: who's singing right now, today's species with playable clips drawn as field-guide sonograms, and history over time (species by day, time-of-day patterns, the station's own sensor readings including a strip of sky color for each day, and a life list).
 
 It's one static page with no build step and no backend. It reads BirdWeather's public GraphQL API directly from the browser and gets new detections pushed over BirdWeather's live feed, with polling as a fallback.
 

@@ -124,7 +124,7 @@ export async function fetchSensorHistory(id, days) {
   const data = await gql(
     `query($id: ID!, $period: InputDuration) { station(id: $id) { sensors {
       environmentHistory(first: 20000, period: $period) { nodes { timestamp temperature humidity soundPressureLevel } }
-      lightHistory(first: 20000, period: $period) { nodes { timestamp clear } }
+      lightHistory(first: 20000, period: $period) { nodes { timestamp clear nir f1 f2 f3 f4 f5 f6 f7 f8 } }
       detectionsHistory(first: 1000, period: $period) { nodes { timestamp detections species } }
     } } }`,
     { id, period: { count: days, unit: 'day' } },

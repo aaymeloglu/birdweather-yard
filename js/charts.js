@@ -1,6 +1,7 @@
 // SVG charts. Colors come from CSS custom properties so light/dark swap in one place.
 import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
 import { formatHour, formatDay } from './time.js';
+import { skyColor, skyCss, skyWords } from './sky.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -300,4 +301,73 @@ export function table(el, { columns, rows, caption }) {
     });
   });
   el.appendChild(t);
+}
+
+// One strip of sky color per day, midnight to midnight; tap or hover for the time and how the light compared.
+export function skyRibbons(el, { sky, timeZone }) {
+  el.innerHTML = '';
+  if (!sky.days.length) return;
+  const w = width(el);
+  const left = 56;
+  const right = 8;
+  const plotW = w - left - right;
+  const rowH = 18;
+  const fig = document.createElement('figure');
+  fig.className = 'panel sky';
+  fig.innerHTML = '<figcaption><span>Sky color</span></figcaption>';
+  el.appendChild(fig);
+  const dpr = window.devicePixelRatio || 1;
+  const dayLabel = (iso) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${iso}T12:00:00Z`));
+  const clock = (i) => {
+    const mins = i * sky.minutes;
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  };
+
+  for (const day of sky.days) {
+    const row = document.createElement('div');
+    row.className = 'sky-row';
+    row.style.paddingLeft = `${left}px`;
+    const label = document.createElement('span');
+    label.className = 'sky-day';
+    label.style.width = `${left - 8}px`;
+    label.textContent = dayLabel(day.date);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(plotW * dpr);
+    canvas.height = Math.round(rowH * dpr);
+    canvas.style.width = `${plotW}px`;
+    canvas.style.height = `${rowH}px`;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `Sky color on ${dayLabel(day.date)}`);
+    const ctx = canvas.getContext('2d');
+    const n = day.cells.length;
+    const colors = day.cells.map((c) => skyColor(c, sky));
+    colors.forEach((col, i) => {
+      if (!col) return;
+      ctx.fillStyle = skyCss(col);
+      const x0 = Math.floor((i / n) * canvas.width);
+      const x1 = Math.ceil(((i + 1) / n) * canvas.width);
+      ctx.fillRect(x0, 0, x1 - x0, canvas.height);
+    });
+    const at = (e) => Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - canvas.getBoundingClientRect().left) / plotW) * n)));
+    canvas.addEventListener('pointermove', (e) => {
+      const i = at(e);
+      showTip(`<strong>${dayLabel(day.date)}, ${clock(i)}</strong><br>${skyWords(colors[i])}`, e);
+    });
+    canvas.addEventListener('pointerleave', hideTip);
+    row.append(label, canvas);
+    fig.appendChild(row);
+  }
+
+  const axis = document.createElement('div');
+  axis.className = 'sky-axis axis';
+  axis.style.marginLeft = `${left}px`;
+  axis.style.width = `${plotW}px`;
+  for (const [h, text] of [[0, '12 AM'], [6, '6 AM'], [12, '12 PM'], [18, '6 PM'], [24, '12 AM']]) {
+    const t = document.createElement('span');
+    t.textContent = text;
+    t.style.left = `${(h / 24) * 100}%`;
+    axis.appendChild(t);
+  }
+  fig.appendChild(axis);
 }

@@ -147,3 +147,53 @@ test('nearestLongitude moves a point to the copy of the world nearest the view',
   assert.equal(nearestLongitude(-97, -100), -97);
   assert.equal(nearestLongitude(10, 540), 370, 'works for centers several worlds over');
 });
+
+// Synthetic light readings: f1-f3 blue, f4-f5 green, f6-f8 red.
+function lightReading(iso, { blue, green, red, clear }) {
+  return { timestamp: iso, clear, nir: 0, f1: blue, f2: blue, f3: blue, f4: green, f5: green, f6: red, f7: red, f8: red };
+}
+
+test('skyDays buckets readings by local day and time, and leaves gaps empty', async () => {
+  const { skyDays } = await import('../js/sky.js');
+  const nodes = [
+    lightReading('2026-03-02T12:05:00Z', { blue: 100, green: 100, red: 100, clear: 1000 }),
+    lightReading('2026-03-02T12:01:00Z', { blue: 100, green: 100, red: 100, clear: 2000 }),
+    lightReading('2026-03-03T00:30:00Z', { blue: 0, green: 0, red: 0, clear: 0 }),
+  ];
+  const sky = skyDays(nodes, 'UTC', { minutes: 10 });
+  assert.deepEqual(sky.days.map((d) => d.date), ['2026-03-02', '2026-03-03']);
+  assert.equal(sky.days[0].cells.length, 144);
+  const noon = sky.days[0].cells[72];
+  assert.equal(noon.count, 2);
+  assert.equal(noon.clear, 1500, 'cells hold the mean of their readings');
+  assert.equal(sky.days[0].cells[71], null, 'no readings means a gap, not darkness');
+  assert.equal(sky.days[1].cells[3].clear, 0, 'a zero reading is darkness, not a gap');
+});
+
+test('skyColor is neutral at typical daylight, blue at blue hour, warm under warm light, dark at night', async () => {
+  const { skyDays, skyColor } = await import('../js/sky.js');
+  const day = (h, m, mix) => lightReading(`2026-03-02T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`, mix);
+  const nodes = [];
+  for (let h = 10; h < 15; h++) nodes.push(day(h, 0, { blue: 100, green: 100, red: 100, clear: 50000 }));
+  nodes.push(day(6, 0, { blue: 140, green: 100, red: 60, clear: 300 }));
+  nodes.push(day(18, 0, { blue: 60, green: 100, red: 150, clear: 300 }));
+  nodes.push(day(2, 0, { blue: 0, green: 0, red: 0, clear: 0 }));
+  const sky = skyDays(nodes, 'UTC', { minutes: 10 });
+  const at = (h) => skyColor(sky.days[0].cells[h * 6], sky);
+  const noon = at(12), dawn = at(6), dusk = at(18), night = at(2);
+  assert.ok(noon.c < 0.04, `midday is near neutral (chroma ${noon.c})`);
+  assert.ok(noon.l > 0.9, 'midday is bright');
+  assert.ok(dawn.warmth < -0.2 && dawn.h > 200 && dawn.c > 0.1, 'blue hour reads blue');
+  assert.ok(dusk.warmth > 0.2 && dusk.h < 100 && dusk.c > 0.1, 'warm light reads warm');
+  assert.ok(night.l < 0.3 && night.dark, 'zero light is night');
+  assert.ok(dawn.l > night.l && dawn.l < noon.l, 'lightness follows the light level');
+  assert.equal(skyColor(null, sky), null, 'gaps stay empty');
+});
+
+test('skyColor fades color out when the light is too dim to read', async () => {
+  const { skyDays, skyColor } = await import('../js/sky.js');
+  const nodes = [lightReading('2026-03-02T12:00:00Z', { blue: 100, green: 100, red: 100, clear: 50000 }),
+    lightReading('2026-03-02T05:00:00Z', { blue: 3, green: 1, red: 0, clear: 4 })];
+  const sky = skyDays(nodes, 'UTC', { minutes: 10 });
+  assert.ok(skyColor(sky.days[0].cells[30], sky).c < 0.03, 'a few counts of noise stay gray');
+});
