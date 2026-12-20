@@ -101,3 +101,21 @@ test('binColumns sums days into weeks and months', async () => {
   assert.deepEqual(mo.values[0], [2, 8]);
   assert.deepEqual(mo.dates, ['2026-01-30', '2026-02-01']);
 });
+
+test('autoGain lifts quiet recordings without clipping', async () => {
+  const { autoGain } = await import('../js/spectrogram.js');
+  const rate = 48000;
+  // A faint call: 0.3 s of tone at amplitude 0.0005 inside 3 s of near-silence.
+  const quiet = new Float32Array(rate * 3).map((_, i) => (i > rate && i < rate * 1.3 ? 0.0005 * Math.sin(i / 5) : 0.00002 * Math.sin(i / 3)));
+  const peakOf = (s) => s.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const g = autoGain(quiet, rate);
+  assert.ok(g > 50, `quiet clip should be boosted a lot, got ${g}`);
+  assert.ok(peakOf(quiet) * g <= 0.9, 'boosted peak must stay below clipping');
+
+  const loud = new Float32Array(rate).map((_, i) => 0.8 * Math.sin(i / 5));
+  assert.ok(peakOf(loud) * autoGain(loud, rate) <= 0.9, 'a loud clip is never pushed into clipping');
+
+  const silent = new Float32Array(rate);
+  const gs = autoGain(silent, rate);
+  assert.ok(Number.isFinite(gs) && gs <= 500, 'silence gets a finite, capped gain');
+});

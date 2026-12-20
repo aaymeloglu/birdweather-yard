@@ -130,6 +130,34 @@ export function stopPlayback() {
   }
 }
 
+// Station recordings are stored very quietly (peaks around -50 to -70 dBFS), so played as-is they're
+// inaudible. Like BirdWeather's own player, lift the loudest 5% of 50 ms windows to about -20 dBFS,
+// but never so far that the peak clips, and never more than 500x.
+export function autoGain(samples, sampleRate, { target = 0.1, ceiling = 0.89, max = 500 } = {}) {
+  const win = Math.max(1, Math.floor(sampleRate * 0.05));
+  let mean = 0;
+  for (let i = 0; i < samples.length; i++) mean += samples[i];
+  mean /= samples.length || 1;
+  const rms = [];
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += win) {
+    let sum = 0;
+    const end = Math.min(samples.length, i + win);
+    for (let j = i; j < end; j++) {
+      const v = samples[j] - mean;
+      sum += v * v;
+      peak = Math.max(peak, Math.abs(samples[j]));
+    }
+    rms.push(Math.sqrt(sum / (end - i)));
+  }
+  rms.sort((x, y) => x - y);
+  const loud = rms[Math.floor(rms.length * 0.95)] || 0;
+  let g = max;
+  if (loud > 0) g = Math.min(g, target / loud);
+  if (peak > 0) g = Math.min(g, ceiling / peak);
+  return g;
+}
+
 // Plays [start, end] seconds of the buffer; onProgress(fractionOfWholeClip) each frame.
 export function play(buffer, { start = 0, end = buffer.duration, onProgress, onEnd } = {}) {
   stopPlayback();
@@ -137,7 +165,13 @@ export function play(buffer, { start = 0, end = buffer.duration, onProgress, onE
   if (c.state === 'suspended') c.resume();
   const src = c.createBufferSource();
   src.buffer = buffer;
-  src.connect(c.destination);
+  // Gain is set from the part being played, so a loud bump elsewhere in the file doesn't mute it.
+  const rate = buffer.sampleRate;
+  const segment = buffer.getChannelData(0).subarray(Math.floor(start * rate), Math.ceil(end * rate));
+  const gain = c.createGain();
+  gain.gain.value = autoGain(segment, rate);
+  src.connect(gain);
+  gain.connect(c.destination);
   const t0 = c.currentTime;
   src.start(0, start, Math.max(0.05, end - start));
   current = src;
