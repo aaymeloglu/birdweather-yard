@@ -119,3 +119,10 @@ test('autoGain lifts quiet recordings without clipping', async () => {
   const gs = autoGain(silent, rate);
   assert.ok(Number.isFinite(gs) && gs <= 500, 'silence gets a finite, capped gain');
 });
+
+test('stationLink builds a shareable link that keeps the page path and query', async () => {
+  const { stationLink, stationFromHash } = await import('../js/station.js');
+  assert.equal(stationLink('123', { pathname: '/birdweather-yard/', search: '' }), '/birdweather-yard/#station=123');
+  assert.equal(stationLink('45', { pathname: '/', search: '?x=1' }), '/?x=1#station=45');
+  assert.equal(stationFromHash(stationLink('678', { pathname: '/', search: '' }).split('#')[1]), '678');
+});

@@ -1,5 +1,6 @@
 // Station map for the picker. Leaflet loads only when the picker is shown.
 import { fetchActiveStations, fetchStationSummary } from './api.js';
+import { stationLink } from './station.js';
 
 const LEAFLET = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 const SRI = {
@@ -58,7 +59,7 @@ function popupBody(station, onOpen, relayout) {
   // A real link, so Cmd/Ctrl-click and middle-click open the station in a new tab.
   const open = document.createElement('a');
   open.className = 'map-pop-open';
-  open.href = `${location.pathname}${location.search}#station=${encodeURIComponent(station.id)}`;
+  open.href = stationLink(station.id);
   open.textContent = 'Open this station';
   open.addEventListener('click', (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

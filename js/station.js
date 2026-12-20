@@ -15,12 +15,18 @@ export function stationFromHash(hash) {
   return parseStationInput(params.get('station'));
 }
 
-// A "#station=<id>" link is saved, then cleared from the address bar, so copied links stay plain.
+// The link for one station: the page's own address plus "#station=<id>". Anything after "#" stays in
+// the browser and isn't sent to the web server.
+export function stationLink(id, { pathname, search } = location) {
+  return `${pathname}${search}#station=${encodeURIComponent(id)}`;
+}
+
+// A "#station=<id>" address shows that station and is remembered, so the plain address opens it next time.
+// The plain address stays plain; choosing a station puts its link in the address bar to share or bookmark.
 export function currentStationId() {
   const fromHash = stationFromHash(location.hash);
   if (fromHash) {
     localStorage.setItem(KEY, fromHash);
-    clearHash();
     return fromHash;
   }
   return localStorage.getItem(KEY);
@@ -28,15 +34,11 @@ export function currentStationId() {
 
 export function selectStation(id) {
   localStorage.setItem(KEY, id);
-  clearHash();
+  history.replaceState(null, '', stationLink(id));
   location.reload();
 }
 
 export function forgetStation() {
   localStorage.removeItem(KEY);
-  clearHash();
-}
-
-function clearHash() {
   history.replaceState(null, '', location.pathname + location.search);
 }

@@ -6,7 +6,7 @@ It's one static page with no build step and no backend. It reads BirdWeather's p
 
 ## Choosing a station
 
-No station is built in. Open the page and search for a station by name, paste a station link or ID, or tap one on the map of every station that heard birds in the last day. Map tiles come from OpenStreetMap. The choice is saved in the browser's local storage, so the plain address brings you straight back. A link ending in `#station=<id>` also works: the page saves that station and clears it from the address bar, so links copied from the page stay plain. Anything after `#` stays in the browser and isn't sent to the web server.
+No station is built in. Open the page and search for a station by name, paste a station link or ID, or tap one on the map of every station that heard birds in the last day. Map tiles come from OpenStreetMap. Choosing a station puts its link, ending in `#station=<id>`, in the address bar to share or bookmark. The browser also remembers the last station opened, so the plain address brings you straight back to it and stays plain. Anything after `#` stays in the browser and isn't sent to the web server.
 
 ## Running locally
 
