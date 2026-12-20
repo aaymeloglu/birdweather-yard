@@ -76,7 +76,7 @@ h2 { font-size: 1.6rem; }
 h3 { font-size: 1.2rem; }
 
 section { margin: 56px 0; }
-.lede { color: var(--ink-2); margin: 6px 0 18px; max-width: 64ch; }
+.lede { color: var(--ink-2); margin: 6px 0 18px; }
 p { text-wrap: pretty; }
 .lede { text-wrap: balance; }
 h1, h2, h3 { text-wrap: balance; }
