@@ -40,22 +40,36 @@
       <p id="bird-credit" class="bird-credit"></p>
     </section>
 
-    <section aria-labelledby="year-title">
-      <h2 id="year-title">Through the year</h2>
-      <p class="lede">Where BirdWeather stations heard it, week by week.</p>
-      <div id="year-map" class="species-map" role="region" aria-label="Map of where it was heard"></div>
-      <div class="player">
-        <button id="year-play" class="play" type="button" aria-label="Play the year" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
-        </button>
-        <div class="player-track">
-          <p id="year-week" class="player-week" aria-live="polite">Loading the year</p>
-          <input id="year-slider" type="range" min="0" max="51" value="51" step="1" aria-label="Week" disabled>
-        </div>
+    <section aria-labelledby="where-title">
+      <div class="section-head">
+        <h2 id="where-title">Where it's heard</h2>
+        <fieldset class="periods" id="map-view">
+          <legend class="visually-hidden">Show on the map</legend>
+          <label><input type="radio" name="map-view" value="year" checked><span>Past year</span></label>
+          <label><input type="radio" name="map-view" value="day"><span>Last 24 hours</span></label>
+        </fieldset>
       </div>
-      <div id="year-curve" class="chart"></div>
-      <div id="year-legend" class="legend"></div>
-      <details class="table-view"><summary>Show as a table</summary><div id="year-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+      <p id="year-lede" class="lede">Where BirdWeather stations heard it, week by week.</p>
+      <div id="day-head" class="day-head" hidden>
+        <p id="day-status" class="map-status" aria-live="polite"></p>
+        <button id="near-me" class="link-button" type="button" hidden>Show stations near me</button>
+      </div>
+      <div id="bird-map" class="species-map" role="region" aria-label="Map of where it was heard"></div>
+      <div id="year-panel">
+        <div class="player">
+          <button id="year-play" class="play" type="button" aria-label="Play the year" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-stop" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          </button>
+          <div class="player-track">
+            <p id="year-week" class="player-week" aria-live="polite">Loading the year</p>
+            <input id="year-slider" type="range" min="0" max="51" value="51" step="1" aria-label="Week" disabled>
+          </div>
+        </div>
+        <div id="year-curve" class="chart"></div>
+        <div id="year-legend" class="legend"></div>
+        <details class="table-view"><summary>Show as a table</summary><div id="year-table" tabindex="0" role="region" aria-label="Data table"></div></details>
+      </div>
+      <details id="day-panel" class="table-view" hidden><summary>Show as a table</summary><div id="day-table" tabindex="0" role="region" aria-label="Data table"></div></details>
     </section>
 
     <section id="mine" aria-labelledby="mine-title" hidden>

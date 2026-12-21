@@ -338,3 +338,28 @@ test('shiftDown silences the click a recorder makes at the start, and ends witho
   assert.ok(peak(samples.subarray(-3)) < 0.0001, 'fades out at the end');
   assert.ok(peak(samples) > 0.0008, 'the call itself is untouched');
 });
+
+test('a bird page links to the station page, not to itself', async () => {
+  const { stationLinkFromBird } = await import('../js/station.js');
+  const url = new URL(stationLinkFromBird('42'), 'https://example.test/yard/bird.html#species=7');
+  assert.equal(url.href, 'https://example.test/yard/#station=42');
+});
+
+test('fetchSpeciesLastDay splits a box that fails, merges repeats and drops stations without a location', async (t) => {
+  const { fetchSpeciesLastDay } = await import('../js/api.js');
+  const at = (id, lat, lon, count = 1) => ({ count, station: { id, name: `S${id}`, type: 'puc', state: null, country: null, coords: lat == null ? null : { lat, lon } } });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    const { query, variables } = JSON.parse(body);
+    calls.push({ query, variables });
+    const answer = calls.length === 1
+      ? { data: { b0: null }, errors: [{ message: 'Cannot return null for non-nullable field StationCount.station' }] }
+      : { data: { b0: { stations: [at('1', -10, -20, 2), at('3', null)] }, b1: { stations: [at('1', -10, -20, 5)] }, b2: { stations: [at('2', 30, -97)] }, b3: { stations: [] } } };
+    return new Response(JSON.stringify(answer));
+  });
+  const got = await fetchSpeciesLastDay('7');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].variables, { id: '7', p: { count: 1, unit: 'day' } });
+  assert.match(calls[0].query, /name type state country/);
+  assert.deepEqual(got.map((s) => [s.id, s.name, s.lat, s.lon]), [['1', 'S1', -10, -20], ['2', 'S2', 30, -97]]);
+});

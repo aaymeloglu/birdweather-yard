@@ -44,34 +44,49 @@ export function tiles(L) {
   });
 }
 
+export const stationName = (s) => (s.name || '').replace(/\s+/g, ' ').trim() || `Station ${s.id}`;
+
+// "BirdNET-Pi in Texas, United States"
+function describe(s) {
+  const where = [s.state, s.country].filter(Boolean).join(', ');
+  return [TYPE_NAMES[s.type] || s.type, where].filter(Boolean).join(' in ');
+}
+
 // Popup content is built from DOM nodes: station names are written by their owners.
-function popupBody(station, onOpen, relayout) {
+// `fill` gets the popup's two lines of text to complete once its data arrives.
+export function popupBody(station, { href, onOpen, loading, fill }, relayout) {
   const box = document.createElement('div');
   box.className = 'map-pop';
   const name = document.createElement('strong');
   name.className = 'map-pop-name';
-  name.textContent = station.name.replace(/\s+/g, ' ').trim() || `Station ${station.id}`;
+  name.textContent = stationName(station);
   const sub = document.createElement('div');
   sub.className = 'map-pop-sub';
-  sub.textContent = TYPE_NAMES[station.type] || station.type || '';
+  sub.textContent = describe(station);
   const today = document.createElement('div');
   today.className = 'map-pop-today';
-  today.textContent = 'Loading today’s birds';
+  today.textContent = loading;
   // A real link, so Cmd/Ctrl-click and middle-click open the station in a new tab.
   const open = document.createElement('a');
   open.className = 'map-pop-open';
-  open.href = stationLink(station.id);
+  open.href = href;
   open.textContent = 'Open this station';
-  open.addEventListener('click', (e) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    onOpen(station.id);
-  });
+  if (onOpen) {
+    open.addEventListener('click', (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      onOpen(station.id);
+    });
+  }
   box.append(name, sub, today, open);
+  fill({ sub, today }).finally(relayout);
+  return box;
+}
 
-  fetchStationSummary(station.id).then((s) => {
-    const where = [s.state, s.country].filter(Boolean).join(', ');
-    sub.textContent = [TYPE_NAMES[s.type] || s.type, where].filter(Boolean).join(' in ');
+async function fillToday(id, { sub, today }) {
+  try {
+    const s = await fetchStationSummary(id);
+    sub.textContent = describe(s);
     const c = s.counts;
     if (!c?.detections) {
       today.textContent = 'No birds in the last 24 hours.';
@@ -88,40 +103,27 @@ function popupBody(station, onOpen, relayout) {
       }
       today.after(list);
     }
-  }).catch(() => {
+  } catch {
     today.textContent = 'Couldn’t load today’s birds.';
-  }).finally(relayout);
-  return box;
+  }
 }
 
-export async function showStationMap(el, { onOpen, onStatus }) {
-  if (el.dataset.ready) return;
-  el.dataset.ready = '1';
-  onStatus('Loading the map');
-  const [L, stations] = await Promise.all([loadLeaflet(), fetchActiveStations()]);
-  const located = stations.filter((s) => s.coords && Number.isFinite(s.coords.lat) && Number.isFinite(s.coords.lon));
-
-  const map = L.map(el, { preferCanvas: true, worldCopyJump: true, zoomSnap: 0.5 });
-  // Don't zoom out past one world's width: the tiles would repeat but each dot is drawn only once.
-  const fitWorld = () => map.setMinZoom(Math.max(1, Math.log2(el.clientWidth / 256)));
-  fitWorld();
-  map.on('resize', fitWorld);
-  map.setView([25, 0], map.getMinZoom());
-  tiles(L).addTo(map);
+// A tappable dot for each station (`{ id, lat, lon, ... }`). `popup(station, relayout)` builds what a tap shows.
+export function stationDots(L, map, stations, popup) {
   const renderer = L.canvas({ padding: 0.5, tolerance: 6 });
   const fill = cssVar('--seq-4');
   const ring = cssVar('--surface');
-  const markers = located.map((s) => {
-    const m = L.circleMarker([s.coords.lat, s.coords.lon], {
+  const markers = stations.map((s) => {
+    const m = L.circleMarker([s.lat, s.lon], {
       renderer, radius: 4, weight: 1, color: ring, fillColor: fill, fillOpacity: 0.85,
     });
     // Leaflet calls the content function again on update(), so build the body once per opening.
     let body = null;
-    m.bindPopup(() => (body ||= popupBody(s, onOpen, () => m.getPopup()?.update())), { maxWidth: 260, autoPanPadding: [24, 24] });
+    m.bindPopup(() => (body ||= popup(s, () => m.getPopup()?.update())), { maxWidth: 260, autoPanPadding: [24, 24] });
     m.on('popupclose', () => { body = null; });
     return m;
   });
-  L.layerGroup(markers).addTo(map);
+  const group = L.layerGroup(markers).addTo(map);
 
   // Dots grow a little as you zoom in, so they stay easy to tap.
   const resize = () => {
@@ -138,21 +140,53 @@ export async function showStationMap(el, { onOpen, onStatus }) {
     wrapQueued = false;
     const c = map.getCenter().lng;
     markers.forEach((m, i) => {
-      const s = located[i];
-      const lng = nearestLongitude(s.coords.lon, c);
-      if (m.getLatLng().lng !== lng) m.setLatLng([s.coords.lat, lng]);
+      const s = stations[i];
+      const lng = nearestLongitude(s.lon, c);
+      if (m.getLatLng().lng !== lng) m.setLatLng([s.lat, lng]);
     });
   };
-  map.on('move', () => {
+  const onMove = () => {
     if (!wrapQueued) { wrapQueued = true; requestAnimationFrame(wrap); }
-  });
+  };
+  map.on('move', onMove);
   wrap();
+
+  return {
+    remove() {
+      map.off('zoomend', resize);
+      map.off('move', onMove);
+      group.remove();
+      renderer.remove();
+    },
+  };
+}
+
+export async function showStationMap(el, { onOpen, onStatus }) {
+  if (el.dataset.ready) return;
+  el.dataset.ready = '1';
+  onStatus('Loading the map');
+  const [L, stations] = await Promise.all([loadLeaflet(), fetchActiveStations()]);
+  const located = stations.map((s) => ({ ...s, ...s.coords })).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
+
+  const map = L.map(el, { preferCanvas: true, worldCopyJump: true, zoomSnap: 0.5 });
+  // Don't zoom out past one world's width: the tiles would repeat but each dot is drawn only once.
+  const fitWorld = () => map.setMinZoom(Math.max(1, Math.log2(el.clientWidth / 256)));
+  fitWorld();
+  map.on('resize', fitWorld);
+  map.setView([25, 0], map.getMinZoom());
+  tiles(L).addTo(map);
+  stationDots(L, map, located, (s, relayout) => popupBody(s, {
+    href: stationLink(s.id),
+    onOpen,
+    loading: 'Loading today’s birds',
+    fill: (els) => fillToday(s.id, els),
+  }, relayout));
 
   onStatus(`${located.length.toLocaleString()} stations heard birds in the last 24 hours. Tap a dot to see what one is hearing.`);
   return map;
 }
 
-export function nearMe(map, onStatus) {
+export function nearMe(map, onStatus, done = () => onStatus('Showing stations near you.')) {
   if (!navigator.geolocation) {
     onStatus('This browser can’t share its location. Zoom the map by hand instead.');
     return;
@@ -160,8 +194,8 @@ export function nearMe(map, onStatus) {
   onStatus('Finding your location');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      map.setView([pos.coords.latitude, pos.coords.longitude], 9);
-      onStatus('Showing stations near you.');
+      map.setView([pos.coords.latitude, pos.coords.longitude], 9, { animate: false });
+      done();
     },
     () => onStatus('Location wasn’t shared. Zoom the map by hand instead.'),
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },

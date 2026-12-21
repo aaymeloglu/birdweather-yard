@@ -186,8 +186,8 @@ export async function searchSpecies(query) {
   return data.searchSpecies.nodes;
 }
 
-// Stations that heard the species in one week, with how often (BirdWeather caps this at a few a day).
-// A deleted station can make BirdWeather reject the whole week; then it's fetched a day at a time.
+// Stations that heard the species in a period. The `count` that comes with each is lower than the station's
+// real number of detections, so don't show it. A deleted station can make BirdWeather reject the whole week; then it's fetched a day at a time.
 // A station that moved can come back as two rows, and then BirdWeather answers the whole list
 // with an error. Asking for the map in boxes keeps the two rows apart: a box that fails is split
 // into quarters until its parts load. A box whose quarters all load is remembered, so later
@@ -234,15 +234,15 @@ export function worldWithout(skip) {
   return boxes;
 }
 
-export async function fetchSpeciesWeek(id, { from, to }) {
+async function fetchHeardStations(id, period, stationFields = '') {
   const known = knownSplits(id);
   // Each entry is [box, the failed box it is a quarter of, if any].
   let boxes = [...worldWithout(known), ...known.flatMap(quarters)].map((b) => [b, null]);
   const rows = [];
   for (let round = 0; boxes.length && round < 16; round++) {
     const fields = boxes.map(([[s, w, n, e]], i) =>
-      `b${i}: species(id: $id) { stations(period: $p, sw: { lat: ${s}, lon: ${w} }, ne: { lat: ${n}, lon: ${e} }) { count station { id coords { lat lon } } } }`);
-    const body = await gqlBody(`query($id: ID!, $p: InputDuration) { ${fields.join('\n')} }`, { id, p: { from, to } });
+      `b${i}: species(id: $id) { stations(period: $p, sw: { lat: ${s}, lon: ${w} }, ne: { lat: ${n}, lon: ${e} }) { count station { id ${stationFields} coords { lat lon } } } }`);
+    const body = await gqlBody(`query($id: ID!, $p: InputDuration) { ${fields.join('\n')} }`, { id, p: period });
     const other = (body.errors || []).find((e) => !/Cannot return null/.test(e.message));
     if (other || !body.data) throw new Error(other?.message || 'BirdWeather sent no data');
     const next = [];
@@ -264,9 +264,28 @@ export async function fetchSpeciesWeek(id, { from, to }) {
   for (const r of rows) {
     if (!r.station?.coords) continue;
     const had = byStation.get(r.station.id);
-    if (!had || r.count > had.count) byStation.set(r.station.id, { ...r.station.coords, count: r.count });
+    if (!had || r.count > had.count) {
+      const { coords, ...station } = r.station;
+      byStation.set(station.id, { ...station, ...coords, count: r.count });
+    }
   }
   return [...byStation.values()];
+}
+
+export const fetchSpeciesWeek = (id, { from, to }) => fetchHeardStations(id, { from, to });
+
+export const fetchSpeciesLastDay = (id) => fetchHeardStations(id, { count: 1, unit: 'day' }, 'name type state country');
+
+// How often one station heard a species in the last 24 hours, and when it last did.
+export async function fetchLastDayAtStation(speciesId, stationId) {
+  const data = await gql(
+    `query($sp: ID!, $sts: [ID!]) {
+      detections(first: 1, speciesId: $sp, stationIds: $sts, period: { count: 1, unit: "day" }) { totalCount nodes { timestamp } }
+    }`,
+    { sp: speciesId, sts: [stationId] },
+  );
+  const { totalCount, nodes } = data.detections;
+  return { count: totalCount, latest: nodes[0] ? new Date(nodes[0].timestamp) : null };
 }
 
 // Every station that recorded anything in the past year.

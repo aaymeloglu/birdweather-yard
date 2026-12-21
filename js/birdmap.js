@@ -1,9 +1,12 @@
-// The species map: a heat layer of the share of nearby stations that heard the bird, one week at a time.
-import { loadLeaflet, tiles } from './map.js';
+// The species map: either a heat layer of the share of nearby stations that heard the bird, one week at a time,
+// or a dot for each station that heard it.
+import { loadLeaflet, tiles, stationDots } from './map.js';
 import { density, shareGrid } from './heat.js';
 import { nearestLongitude } from './data.js';
 
 const CELL = 4;
+const HEAT_MAX_ZOOM = 9;
+const DOTS_MAX_ZOOM = 18;
 
 function rgb(hex) {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -12,7 +15,7 @@ function rgb(hex) {
 
 export async function heatMap(el) {
   const L = await loadLeaflet();
-  const map = L.map(el, { worldCopyJump: true, zoomSnap: 0.5, maxZoom: 9 });
+  const map = L.map(el, { worldCopyJump: true, zoomSnap: 0.5, maxZoom: HEAT_MAX_ZOOM });
   const fitWorld = () => map.setMinZoom(Math.max(1, Math.log2(el.clientWidth / 256)));
   fitWorld();
   map.on('resize', fitWorld);
@@ -29,6 +32,7 @@ export async function heatMap(el) {
   let listening = [];
   let scale = 1;
   let top = 1;
+  let dots = null;
   let base = null; // listening stations, spread over the current view; only changes when the view does
 
   const project = (list, center) => list.map((p) => {
@@ -37,6 +41,7 @@ export async function heatMap(el) {
   });
 
   function draw() {
+    if (dots) return;
     const size = map.getSize();
     L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
     canvas.width = size.x;
@@ -82,19 +87,43 @@ export async function heatMap(el) {
     // `top` is the share drawn at full strength; `scale` corrects for stations that weren't recording that week.
     setListening(points) { listening = points; base = null; redraw(); },
     // Frame the middle 96% of the given points, so a stray far-off station doesn't zoom the map out.
+    // Not animated: a glide still running would undo a move to the visitor's own area.
     fit(points) {
-      if (points.length < 3) return;
+      if (!points.length) return;
       const q = (xs, f) => xs[Math.min(xs.length - 1, Math.floor(f * xs.length))];
       const lats = points.map((p) => p.lat).sort((a, b) => a - b);
       const mid = q(points.map((p) => p.lon).sort((a, b) => a - b), 0.5);
       const lons = points.map((p) => nearestLongitude(p.lon, mid)).sort((a, b) => a - b);
-      map.fitBounds([[q(lats, 0.02), q(lons, 0.02)], [q(lats, 0.98), q(lons, 0.98)]], { padding: [24, 24], maxZoom: 6 });
+      map.fitBounds([[q(lats, 0.02), q(lons, 0.02)], [q(lats, 0.98), q(lons, 0.98)]], { padding: [24, 24], maxZoom: 6, animate: false });
     },
     setWeek(points, { scale: s = 1, top: t = 1 } = {}) {
       heard = points;
       scale = s;
       top = t;
       redraw();
+    },
+    // Show a dot for each of these stations in place of the heat.
+    showDots(stations, popup) {
+      dots?.remove();
+      map.closePopup();
+      canvas.style.display = 'none';
+      map.setMaxZoom(DOTS_MAX_ZOOM);
+      dots = stationDots(L, map, stations, popup);
+    },
+    showHeat() {
+      if (!dots) return;
+      map.closePopup();
+      dots.remove();
+      dots = null;
+      canvas.style.display = '';
+      map.setMaxZoom(HEAT_MAX_ZOOM);
+      base = null;
+      redraw();
+    },
+    countInView(stations) {
+      const view = map.getBounds();
+      const center = map.getCenter().lng;
+      return stations.filter((s) => view.contains([s.lat, nearestLongitude(s.lon, center)])).length;
     },
   };
 }

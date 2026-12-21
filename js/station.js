@@ -21,6 +21,9 @@ export function stationLink(id, { pathname, search } = location) {
   return `${pathname}${search}#station=${encodeURIComponent(id)}`;
 }
 
+// The same link from a bird page, which sits beside the station page.
+export const stationLinkFromBird = (id) => stationLink(id, { pathname: './', search: '' });
+
 // A "#station=<id>" address shows that station and is remembered, so the plain address opens it next time.
 // The plain address stays plain; choosing a station puts its link in the address bar to share or bookmark.
 export function currentStationId() {

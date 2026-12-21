@@ -1,11 +1,11 @@
 // One bird species: where it was heard through the year, when in the day, and the best recordings.
 import {
   fetchSpecies, fetchSpeciesWeek, fetchListeningStations, fetchWeekStationTotals,
-  fetchTimeOfDay, fetchTopRecordings, fetchSpeciesAtStation,
+  fetchTimeOfDay, fetchTopRecordings, fetchSpeciesAtStation, fetchSpeciesLastDay, fetchLastDayAtStation,
 } from './api.js';
-import { currentStationId, speciesFromHash, birdLink } from './station.js';
+import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
-import { localDate, formatDay } from './time.js';
+import { localDate, formatDay, ago } from './time.js';
 import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
 import { setupBirdSearch } from './birdsearch.js';
@@ -81,16 +81,144 @@ function renderHead(sp) {
   }
 }
 
-// ---------- Through the year ----------
+// ---------- Map ----------
 
-async function renderYear(sp, weeks) {
+// One map, two views: the past year as heat, or the last 24 hours as a dot for each station.
+// The year goes on loading while the other view is showing, so it checks `view.name` before it touches the map.
+async function renderMap(sp, weeks) {
+  // Asked for before the map is ready, to save time; renderYear reports it if this fails.
+  const recording = Promise.all([fetchListeningStations(), fetchWeekStationTotals(weeks)]);
+  recording.catch(() => {});
   const { heatMap } = await import('./birdmap.js');
+  const el = $('bird-map');
+  const layer = await heatMap(el);
+  let moved = false;
+  const userMoved = () => { moved = true; };
+  el.addEventListener('pointerdown', userMoved);
+  el.addEventListener('wheel', userMoved, { passive: true });
+  el.addEventListener('keydown', (e) => { if (e.key !== 'Tab') userMoved(); });
+
+  const view = {
+    name: 'year',
+    // Frame the given stations, unless the visitor has already moved the map themselves.
+    fit(points) { if (!moved) layer.fit(points); },
+    onYear: null,
+    offYear: null,
+  };
+  const day = lastDay(sp, layer, view, userMoved);
+  const apply = () => {
+    const name = document.querySelector('input[name=map-view]:checked').value;
+    if (name === view.name) return;
+    view.name = name;
+    const year = name === 'year';
+    $('year-lede').hidden = !year;
+    $('year-panel').hidden = !year;
+    $('day-head').hidden = year;
+    if (year) {
+      day.hide();
+      layer.showHeat();
+      view.onYear?.();
+    } else {
+      view.offYear?.();
+      day.show();
+    }
+  };
+  $('map-view').addEventListener('change', apply);
+  apply();
+  await renderYear(sp, weeks, recording, layer, view);
+}
+
+// ---------- The last 24 hours ----------
+
+const plural = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+
+function lastDay(sp, layer, view, userMoved) {
+  const REFRESH = 5 * 60000;
+  let stations = null;
+  let loadedAt = 0;
+  const status = (text) => { $('day-status').textContent = text; };
+
+  const popup = (popupBody) => (s, relayout) => popupBody(s, {
+    href: stationLinkFromBird(s.id),
+    loading: 'Loading',
+    fill: async ({ today }) => {
+      try {
+        const { count, latest } = await fetchLastDayAtStation(sp.id, s.id);
+        if (!latest) today.textContent = 'Not heard here in the last 24 hours.';
+        else if (count === 1) today.textContent = `Heard once in the last 24 hours, ${ago(latest)}.`;
+        else today.textContent = `Heard ${count.toLocaleString()} times in the last 24 hours, most recently ${ago(latest)}.`;
+      } catch {
+        today.textContent = 'Couldn’t load what this station heard.';
+      }
+    },
+  }, relayout);
+
+  const draw = async () => {
+    const { popupBody } = await import('./map.js');
+    if (view.name === 'day') layer.showDots(stations || [], popup(popupBody));
+  };
+
+  const drawTable = async () => {
+    const { stationName } = await import('./map.js');
+    const place = (s) => [s.state, s.country].filter(Boolean).join(', ');
+    const key = (s) => [s.country, s.state, stationName(s)].map((x) => x || '').join('\n');
+    const byPlace = new Intl.Collator('en').compare;
+    charts.table($('day-table'), {
+      columns: [
+        { label: 'Station', value: stationName, href: (s) => stationLinkFromBird(s.id) },
+        { label: 'Place', value: place },
+      ],
+      rows: stations.map((s) => [key(s), s]).sort((a, b) => byPlace(a[0], b[0])).map(([, s]) => s),
+    });
+  };
+
+  const summary = () => (stations.length
+    ? `Heard at ${plural(stations.length, 'station')} in the last 24 hours. Tap a dot for details.`
+    : 'No station heard it in the last 24 hours.');
+
+  $('near-me').addEventListener('click', async () => {
+    const { nearMe } = await import('./map.js');
+    nearMe(layer.map, status, () => {
+      userMoved();
+      if (view.name !== 'day') return;
+      const n = layer.countInView(stations);
+      status(n
+        ? `Heard at ${plural(n, 'station')} near you in the last 24 hours. Tap a dot for details.`
+        : 'No station near you heard it in the last 24 hours. Zoom out to see where it was heard.');
+    });
+  });
+
+  scheme.addEventListener('change', () => { if (view.name === 'day') draw(); });
+
+  return {
+    async show() {
+      if (!stations) status('Loading the last 24 hours');
+      await draw();
+      if (!stations || Date.now() - loadedAt > REFRESH) {
+        try {
+          stations = await fetchSpeciesLastDay(sp.id);
+          loadedAt = Date.now();
+        } catch (e) {
+          if (!stations) { status(`The last 24 hours didn't load: ${e.message}`); return; }
+        }
+        await drawTable();
+        await draw();
+      }
+      if (view.name !== 'day') return;
+      status(summary());
+      $('near-me').hidden = !stations.length;
+      $('day-panel').hidden = !stations.length;
+      view.fit(stations);
+    },
+    hide() { $('day-panel').hidden = true; },
+  };
+}
+
+// ---------- The past year ----------
+
+async function renderYear(sp, weeks, recording, layer, view) {
   const frames = new Array(weeks.length).fill(null);
-  const [layer, listening, totals] = await Promise.all([
-    heatMap($('year-map')),
-    fetchListeningStations(),
-    fetchWeekStationTotals(weeks),
-  ]);
+  const [listening, totals] = await recording;
   layer.setListening(listening);
   const shares = weeks.map(() => null);
   const lone = weeks.map(() => 0);
@@ -129,6 +257,7 @@ async function renderYear(sp, weeks) {
 
   const curve = charts.yearCurve($('year-curve'), { weeks, shares, index, onPick: (i) => { stop(); show(i); } });
   const redrawCurve = () => {
+    if (view.name !== 'year') return; // a hidden chart has no width to draw to
     Object.assign(curve, charts.yearCurve($('year-curve'), { weeks, shares, index, onPick: (i) => { stop(); show(i); } }));
   };
 
@@ -142,9 +271,10 @@ async function renderYear(sp, weeks) {
 
   // The latest week first, so the map has something on it right away.
   await load(index);
-  layer.fit(frames[index]);
-  let moved = false;
-  layer.map.once('moveend', () => layer.map.once('dragstart zoomstart', () => { moved = true; }));
+  let framed = frames[index];
+  if (view.name === 'year') view.fit(framed);
+  view.offYear = stop;
+  view.onYear = () => { redrawCurve(); show(index); view.fit(framed); };
   top = Math.min(1, Math.max(0.1, shares[index] * 4));
   legend();
   redrawCurve();
@@ -172,7 +302,8 @@ async function renderYear(sp, weeks) {
   for (const i of [...failed]) {
     try { await load(i); failed.delete(i); } catch { /* left as a gap */ }
   }
-  if (!moved) layer.fit(frames.flat().filter(Boolean));
+  framed = frames.flat().filter(Boolean);
+  if (view.name === 'year') view.fit(framed);
   const peak = Math.max(...shares.filter((s) => s != null));
   top = Math.min(1, Math.max(0.1, peak * 4));
   legend();
@@ -392,7 +523,7 @@ async function main() {
   renderHead(sp);
   const weeks = yearWeeks(localDate(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone));
   const stationId = currentStationId();
-  renderYear(sp, weeks).catch((e) => { $('year-week').textContent = `The map couldn't load: ${e.message}`; });
+  renderMap(sp, weeks).catch((e) => { $('year-week').textContent = `The map couldn't load: ${e.message}`; });
   if (stationId) renderMine(sp, stationId, weeks).catch(() => {});
   renderTimeOfDay(sp).catch(() => { $('tod').innerHTML = '<p class="empty">Couldn\'t load this chart.</p>'; });
   renderBest(sp);

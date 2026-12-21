@@ -239,16 +239,16 @@ th button:focus-visible { outline: 2px solid var(--accent); }
   height: clamp(360px, 62vh, 640px); border-radius: 8px; overflow: hidden; background: var(--surface);
   border: 1px solid var(--grid);
 }
-.station-map .leaflet-popup-content-wrapper, .station-map .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
-.station-map .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--sans); }
-.station-map .leaflet-container a { color: inherit; }
+:is(.station-map, .species-map) .leaflet-popup-content-wrapper, :is(.station-map, .species-map) .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
+:is(.station-map, .species-map) .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--sans); }
+:is(.station-map, .species-map) .leaflet-container a { color: inherit; }
 .species-map.leaflet-container .leaflet-control-attribution, .station-map.leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-2); }
 .species-map .leaflet-control-attribution a, .station-map .leaflet-control-attribution a { color: var(--ink-2); }
 .map-pop-name { display: block; font-family: var(--serif); font-size: 1.1rem; line-height: 1.2; }
 .map-pop-sub { color: var(--ink-2); margin-top: 2px; }
 .map-pop-today { margin-top: 8px; }
 .map-pop-top { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); }
-.station-map a.map-pop-open {
+:is(.station-map, .species-map) a.map-pop-open {
   display: block; box-sizing: border-box; margin-top: 10px; padding: 8px 12px; border-radius: 8px; width: 100%;
   background: var(--ink); color: var(--paper); text-align: center; text-decoration: none;
 }
@@ -303,6 +303,10 @@ th button:focus-visible { outline: 2px solid var(--accent); }
   height: clamp(320px, 56vh, 560px); border-radius: 8px; overflow: hidden; background: var(--surface); border: 1px solid var(--grid);
 }
 .heat-canvas { pointer-events: none; }
+.day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.day-head[hidden] { display: none; }
+.day-head .map-status { margin: 0; }
+.day-head .link-button { padding: 0; }
 .player { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
 .player .play:disabled { opacity: 0.4; cursor: default; }
 .player-track { flex: 1; min-width: 0; }

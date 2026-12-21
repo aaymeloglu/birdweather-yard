@@ -319,7 +319,14 @@ export function table(el, { columns, rows, caption }) {
     const tr = body.insertRow();
     columns.forEach((c) => {
       const td = tr.insertCell();
-      td.textContent = c.value(r);
+      if (c.href) {
+        const a = document.createElement('a');
+        a.href = c.href(r);
+        a.textContent = c.value(r);
+        td.appendChild(a);
+      } else {
+        td.textContent = c.value(r);
+      }
       if (c.numeric) td.className = 'num';
     });
   });
