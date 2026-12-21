@@ -6,7 +6,7 @@ import {
 import { currentStationId, speciesFromHash, birdLink } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
 import { localDate, formatDay } from './time.js';
-import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
+import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
 import { setupBirdSearch } from './birdsearch.js';
 
@@ -255,15 +255,13 @@ function recordingItem(det, where) {
   fig.append(frame, cap);
   li.appendChild(fig);
 
-  let buffer = null;
+  let clip = null;
   const sc = det.soundscape;
   const draw = async () => {
     try {
-      buffer = await loadClip(sc.url);
-      drawSonogram(canvas, buffer, sonoColors());
-      win.style.display = 'block';
-      win.style.left = `${(sc.startTime / buffer.duration) * 100}%`;
-      win.style.width = `${((sc.endTime - sc.startTime) / buffer.duration) * 100}%`;
+      clip = await loadClip(sc.url);
+      drawSonogram(canvas, clip, sonoColors());
+      placeWindow(win, sc, clip.duration);
       btn.disabled = false;
     } catch {
       text.textContent = `${where}. The recording didn't load.`;
@@ -287,9 +285,8 @@ function recordingItem(det, where) {
     playingButton?.classList.remove('playing');
     playingButton = btn;
     btn.classList.add('playing');
-    play(buffer, {
-      start: Math.max(0, sc.startTime - 0.5),
-      end: Math.min(buffer.duration, sc.endTime + 0.5),
+    play(clip, {
+      ...playSpan(sc, clip.duration),
       onEnd: () => { btn.classList.remove('playing'); if (playingButton === btn) playingButton = null; },
     });
   });

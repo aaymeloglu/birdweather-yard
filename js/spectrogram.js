@@ -1,5 +1,7 @@
 // Field-guide sonogram: decode the clip in the browser, run an STFT, draw ink on paper.
 
+import { BAT_MIN_HZ, flacRate, isUltrasonic, shiftDown } from './ultrasound.js';
+
 export function fft(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
@@ -63,7 +65,47 @@ export function unlockAudio() {
   if (c.state === 'suspended') c.resume();
 }
 
+// The page's own audio context drops everything above what a speaker plays, which is where bats call,
+// so their clips are decoded at the rate they were recorded.
+async function decode(buf) {
+  const rate = flacRate(buf);
+  if (!isUltrasonic(rate)) {
+    const buffer = await ctx().decodeAudioData(buf);
+    return { duration: buffer.duration, ultrasonic: false, recorded: buffer, audible: buffer };
+  }
+  let offline;
+  try {
+    offline = new OfflineAudioContext(1, 1, rate);
+  } catch {
+    offline = new OfflineAudioContext(1, 1, Math.min(rate, 192000)); // the most that older browsers take
+  }
+  const recorded = await offline.decodeAudioData(buf);
+  const samples = recorded.getChannelData(0);
+  const low = shiftDown(samples, recorded.sampleRate, stft(samples, recorded.sampleRate, 1024, 1024));
+  const audible = ctx().createBuffer(1, low.samples.length, low.rate);
+  audible.copyToChannel(low.samples, 0);
+  return { duration: recorded.duration, ultrasonic: true, recorded, audible };
+}
+
+// The part of a clip to play: the identified call with a little context on either side,
+// or the whole clip when there's no timing, as with bats.
+export function playSpan(soundscape, duration) {
+  if (soundscape.startTime == null || soundscape.endTime == null) return { start: 0, end: duration };
+  return { start: Math.max(0, soundscape.startTime - 0.5), end: Math.min(duration, soundscape.endTime + 0.5) };
+}
+
+// Shades the identified part of the sonogram, if there is one.
+export function placeWindow(el, soundscape, duration) {
+  const { startTime, endTime } = soundscape;
+  const timed = startTime != null && endTime != null;
+  el.style.display = timed ? 'block' : 'none';
+  if (!timed) return;
+  el.style.left = `${(startTime / duration) * 100}%`;
+  el.style.width = `${((endTime - startTime) / duration) * 100}%`;
+}
+
 const cache = new Map();
+// Resolves to { duration, ultrasonic, recorded, audible }: the clip as recorded, and as played.
 export async function loadClip(url) {
   if (!cache.has(url)) {
     cache.set(url, fetch(url)
@@ -71,13 +113,19 @@ export async function loadClip(url) {
         if (!r.ok) throw new Error(`Clip returned ${r.status}`);
         return r.arrayBuffer();
       })
-      .then((buf) => ctx().decodeAudioData(buf)));
+      .then(decode));
   }
   return cache.get(url);
 }
 
-// Draws the sonogram (0 to maxHz) and returns the drawing geometry.
-export function drawSonogram(canvas, buffer, { minHz = 400, maxHz = 11000, ink = [31, 42, 36], paper = [238, 242, 236] } = {}) {
+// The pitches a clip's sonogram covers.
+export function sonogramRange(clip) {
+  return clip.ultrasonic ? { minHz: BAT_MIN_HZ, maxHz: 60000 } : { minHz: 400, maxHz: 11000 };
+}
+
+export function drawSonogram(canvas, clip, { ink = [31, 42, 36], paper = [238, 242, 236] } = {}) {
+  const { minHz, maxHz } = sonogramRange(clip);
+  const buffer = clip.recorded;
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(canvas.clientWidth * dpr);
   const h = Math.round(canvas.clientHeight * dpr);
@@ -158,8 +206,9 @@ export function autoGain(samples, sampleRate, { target = 0.1, ceiling = 0.89, ma
   return g;
 }
 
-// Plays [start, end] seconds of the buffer; onProgress(fractionOfWholeClip) each frame.
-export function play(buffer, { start = 0, end = buffer.duration, onProgress, onEnd } = {}) {
+// Plays [start, end] seconds of the clip; onProgress(fractionOfWholeClip) each frame.
+export function play(clip, { start = 0, end = clip.duration, onProgress, onEnd } = {}) {
+  const buffer = clip.audible;
   stopPlayback();
   const c = ctx();
   if (c.state === 'suspended') c.resume();
@@ -169,7 +218,8 @@ export function play(buffer, { start = 0, end = buffer.duration, onProgress, onE
   const rate = buffer.sampleRate;
   const segment = buffer.getChannelData(0).subarray(Math.floor(start * rate), Math.ceil(end * rate));
   const gain = c.createGain();
-  gain.gain.value = autoGain(segment, rate);
+  // Bat calls are fainter still once the noise below them is filtered out.
+  gain.gain.value = autoGain(segment, rate, { max: clip.ultrasonic ? 2000 : 500 });
   src.connect(gain);
   gain.connect(c.destination);
   const t0 = c.currentTime;
@@ -178,7 +228,7 @@ export function play(buffer, { start = 0, end = buffer.duration, onProgress, onE
   const tick = () => {
     if (current !== src) return;
     const pos = start + (c.currentTime - t0);
-    onProgress?.(Math.min(1, pos / buffer.duration));
+    onProgress?.(Math.min(1, pos / clip.duration));
     if (pos < end) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

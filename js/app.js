@@ -5,7 +5,7 @@ import {
 import { currentStationId, selectStation, forgetStation, parseStationInput, birdLink } from './station.js';
 import { setupBirdSearch } from './birdsearch.js';
 import { watchStation } from './live.js';
-import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
+import { loadClip, drawSonogram, sonogramRange, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
 import { localDate, localParts, addDays, daysBetween, formatClock, formatDay, formatHour, ago } from './time.js';
 import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours, sortSpecies } from './data.js';
@@ -215,7 +215,7 @@ async function loadSensorsNow() {
 
 // ---------- Hero ----------
 
-let heroBuffer = null;
+let heroClip = null;
 let heroLoadToken = 0;
 
 function setHero(det, { pinned, animate = false } = {}) {
@@ -290,11 +290,13 @@ function sonoColors() {
   return { ink: rgb('--sono-ink'), paper: rgb('--sono-paper') };
 }
 
+const formatHz = (hz) => (hz < 1000 ? `${hz} Hz` : `${hz / 1000} kHz`);
+
 async function loadSonogram(det) {
   const token = ++heroLoadToken;
   const frame = $('sono-frame');
   const sc = det.soundscape;
-  heroBuffer = null;
+  heroClip = null;
   stopPlayback();
   setPlaying(false);
   $('sono-head').style.display = 'none';
@@ -305,15 +307,17 @@ async function loadSonogram(det) {
   }
   frame.classList.add('loading');
   try {
-    const buffer = await loadClip(sc.url);
+    const clip = await loadClip(sc.url);
     if (token !== heroLoadToken) return;
-    heroBuffer = buffer;
-    drawSonogram($('sono'), buffer, sonoColors());
-    const win = $('sono-window');
-    win.style.display = 'block';
-    win.style.left = `${(sc.startTime / buffer.duration) * 100}%`;
-    win.style.width = `${((sc.endTime - sc.startTime) / buffer.duration) * 100}%`;
-    $('sono-note').textContent = 'The shaded band is the part BirdNET identified. Tap anywhere to play from there.';
+    heroClip = clip;
+    drawSonogram($('sono'), clip, sonoColors());
+    placeWindow($('sono-window'), sc, clip.duration);
+    const { minHz, maxHz } = sonogramRange(clip);
+    $('sono-top').textContent = formatHz(maxHz);
+    $('sono-bottom').textContent = formatHz(minHz);
+    $('sono-note').textContent = clip.ultrasonic
+      ? 'Bats call too high for us to hear, so this is shifted down in pitch. Tap anywhere to play from there.'
+      : 'The shaded band is the part BirdNET identified. Tap anywhere to play from there.';
   } catch (e) {
     if (token !== heroLoadToken) return;
     $('sono-note').textContent = `Couldn't load the recording: ${e.message}`;
@@ -329,11 +333,11 @@ function setPlaying(on) {
 }
 
 function playHero(start, end) {
-  if (!heroBuffer) return;
+  if (!heroClip) return;
   const head = $('sono-head');
   head.style.display = 'block';
   setPlaying(true);
-  play(heroBuffer, {
+  play(heroClip, {
     start, end,
     onProgress: (f) => { head.style.left = `${f * 100}%`; },
     onEnd: () => setPlaying(false),
@@ -348,16 +352,16 @@ $('play').addEventListener('click', () => {
     return;
   }
   const sc = state.hero?.soundscape;
-  if (!sc || !heroBuffer) return;
-  // A little context on either side of the identified call.
-  playHero(Math.max(0, sc.startTime - 0.5), Math.min(heroBuffer.duration, sc.endTime + 0.5));
+  if (!sc || !heroClip) return;
+  const { start, end } = playSpan(sc, heroClip.duration);
+  playHero(start, end);
 });
 
 $('sono-frame').addEventListener('click', (e) => {
   unlockAudio();
-  if (!heroBuffer) return;
+  if (!heroClip) return;
   const r = e.currentTarget.getBoundingClientRect();
-  playHero(((e.clientX - r.left) / r.width) * heroBuffer.duration, heroBuffer.duration);
+  playHero(((e.clientX - r.left) / r.width) * heroClip.duration, heroClip.duration);
 });
 
 function pick(det) {
@@ -370,23 +374,23 @@ function pick(det) {
   const wanted = det.id;
   const wait = setInterval(() => {
     if (state.hero?.id !== wanted) return clearInterval(wait);
-    if (heroBuffer) {
+    if (heroClip) {
       clearInterval(wait);
-      const sc = det.soundscape;
-      playHero(Math.max(0, sc.startTime - 0.5), Math.min(heroBuffer.duration, sc.endTime + 0.5));
+      const { start, end } = playSpan(det.soundscape, heroClip.duration);
+      playHero(start, end);
     }
   }, 100);
   setTimeout(() => clearInterval(wait), 15000);
 }
 
 window.addEventListener('resize', debounce(() => {
-  if (heroBuffer) drawSonogram($('sono'), heroBuffer, sonoColors());
+  if (heroClip) drawSonogram($('sono'), heroClip, sonoColors());
   renderTimeline();
   renderExplore();
 }, 200));
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (heroBuffer) drawSonogram($('sono'), heroBuffer, sonoColors());
+  if (heroClip) drawSonogram($('sono'), heroClip, sonoColors());
   renderTimeline();
   renderExplore();
 });

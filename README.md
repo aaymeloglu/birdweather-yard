@@ -25,6 +25,7 @@ npm test   # logic tests, Node 20+
 - `js/api.js` - GraphQL queries
 - `js/live.js` - live detections (ActionCable subscription plus polling)
 - `js/spectrogram.js` - decodes a clip, runs an STFT, draws the sonogram, plays audio
+- `js/ultrasound.js` - shifts bat calls down in pitch so they can be heard
 - `js/charts.js` - SVG charts (d3)
 - `js/data.js`, `js/time.js`, `js/sun.js` - data shaping, station-timezone helpers, sunrise and sunset
 - `js/app.js` - wires it together

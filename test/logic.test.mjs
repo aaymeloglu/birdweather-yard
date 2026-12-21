@@ -276,3 +276,65 @@ test('worldWithout leaves the rest of the world in boxes that do not overlap', a
   }
   assert.deepEqual(worldWithout([]), [[-90, -180, 90, 180]]);
 });
+
+test('playSpan pads the identified call, and plays the whole clip when there is no timing', async () => {
+  const { playSpan } = await import('../js/spectrogram.js');
+  assert.deepEqual(playSpan({ startTime: 3, endTime: 6 }, 9), { start: 2.5, end: 6.5 });
+  assert.deepEqual(playSpan({ startTime: 0, endTime: 3 }, 9), { start: 0, end: 3.5 });
+  assert.deepEqual(playSpan({ startTime: 6, endTime: 9 }, 9), { start: 5.5, end: 9 });
+  // Bat clips come with null times.
+  assert.deepEqual(playSpan({ startTime: null, endTime: null }, 6), { start: 0, end: 6 });
+});
+
+test('flacRate reads the sample rate from a FLAC header', async () => {
+  const { flacRate } = await import('../js/ultrasound.js');
+  const header = (rate) => {
+    const b = new Uint8Array(42);
+    b.set([0x66, 0x4c, 0x61, 0x43]);
+    b.set([rate >> 12, (rate >> 4) & 255, ((rate & 15) << 4) | 0], 18);
+    return b.buffer;
+  };
+  assert.equal(flacRate(header(250000)), 250000);
+  assert.equal(flacRate(header(48000)), 48000);
+  assert.equal(flacRate(new Uint8Array(42).buffer), null);
+  assert.equal(flacRate(new ArrayBuffer(4)), null);
+});
+
+test('shiftDown brings bat calls into hearing at the right moment and leaves low noise behind', async () => {
+  const { shiftDown } = await import('../js/ultrasound.js');
+  const { stft } = await import('../js/spectrogram.js');
+  for (const [rate, hz] of [[250000, 25000], [128000, 25000], [250000, 45000], [192000, 25000]]) {
+    // Two seconds of loud 1 kHz rumble with one faint 12 ms ultrasonic call at 1.5 s.
+    const at = Math.round(rate * 1.5);
+    const x = new Float32Array(rate * 2).map((_, i) => 0.01 * Math.sin((2 * Math.PI * 1000 * i) / rate)
+      + (i >= at && i < at + rate * 0.012 ? 0.001 * Math.sin((2 * Math.PI * hz * i) / rate) : 0));
+    const out = shiftDown(x, rate, stft(x, rate, 1024, 1024));
+    assert.ok(Math.abs(out.samples.length / out.rate - 2) < 0.01, 'the clip keeps its length');
+    const rms = (from, to) => {
+      const s = out.samples.subarray(Math.floor(from * out.rate), Math.floor(to * out.rate));
+      return Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length);
+    };
+    assert.ok(rms(1.502, 1.51) > 0.0005, `call at ${hz} survives at ${rate}`);
+    assert.ok(rms(0.5, 1.4) < 0.00002, `rumble is gone at ${rate}`);
+    // Count zero crossings during the call to get its new pitch.
+    const s = out.samples.subarray(Math.floor(1.502 * out.rate), Math.floor(1.51 * out.rate));
+    let n = 0;
+    for (let i = 1; i < s.length; i++) if (s[i - 1] < 0 !== s[i] < 0) n++;
+    const pitch = n / 2 / (s.length / out.rate);
+    assert.ok(pitch > 3000 && pitch < 5000, `heard at ${Math.round(pitch)} Hz`);
+  }
+});
+
+test('shiftDown silences the click a recorder makes at the start, and ends without one', async () => {
+  const { shiftDown } = await import('../js/ultrasound.js');
+  const { stft } = await import('../js/spectrogram.js');
+  const rate = 250000;
+  // A call that is still sounding when the clip ends, after a click 10 times as loud in the first 2 ms.
+  const x = new Float32Array(rate).map((_, i) => (i > rate * 0.98 ? 0.001 * Math.sin((2 * Math.PI * 25000 * i) / rate) : 0));
+  for (let i = 0; i < 500; i++) x[i] = i % 10 < 5 ? 0.01 : -0.01;
+  const { samples, rate: outRate } = shiftDown(x, rate, stft(x, rate, 1024, 1024));
+  const peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(peak(samples.subarray(0, outRate * 0.02)) < 0.0001, 'no click at the start');
+  assert.ok(peak(samples.subarray(-3)) < 0.0001, 'fades out at the end');
+  assert.ok(peak(samples) > 0.0008, 'the call itself is untouched');
+});
