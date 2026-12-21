@@ -41,6 +41,32 @@ export function mergeDetections(existing, incoming) {
   return { list, fresh };
 }
 
+// One clip holds a detection for every few seconds a bird keeps calling. Keep the first of each clip.
+export function distinctClips(detections, count) {
+  const seen = new Set();
+  return detections.filter((d) => {
+    const id = d.soundscape?.url && d.soundscape.id;
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).slice(0, count);
+}
+
+// The clearest recording from each of a bird's latest visits. Takes detections newest first; a visit
+// ends when the bird isn't heard for `gap` minutes.
+export function clearestPerVisit(detections, { count = 3, gap = 5 } = {}) {
+  const visits = [];
+  let last = null;
+  for (const d of detections) {
+    if (!d.soundscape?.url) continue;
+    const t = new Date(d.timestamp).getTime();
+    if (last === null || last - t > gap * 60000) visits.push(d);
+    else if ((d.score ?? 0) > (visits.at(-1).score ?? 0)) visits[visits.length - 1] = d;
+    last = t;
+  }
+  return visits.slice(0, count);
+}
+
 // speciesId -> first local date it was ever detected, from daily rollups.
 export function firstHeard(dailyCounts) {
   const first = new Map();

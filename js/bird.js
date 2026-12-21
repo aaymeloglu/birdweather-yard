@@ -5,6 +5,7 @@ import {
 } from './api.js';
 import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
+import { distinctClips, clearestPerVisit } from './data.js';
 import { localDate, formatDay, ago } from './time.js';
 import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
@@ -434,7 +435,7 @@ function placeName(st) {
 async function renderBest(sp) {
   const list = $('best');
   try {
-    const recs = await fetchTopRecordings(sp.id, 4);
+    const recs = distinctClips(await fetchTopRecordings(sp.id), 4);
     list.innerHTML = '';
     if (!recs.length) { list.outerHTML = '<p class="empty">No recordings yet.</p>'; return; }
     for (const d of recs) list.appendChild(recordingItem(d, placeName(d.station)));
@@ -462,7 +463,7 @@ async function renderMine(sp, stationId, weeks) {
   $('mine-note').textContent = `Heard here on ${heard.length} day${heard.length === 1 ? '' : 's'} in the past year, most recently ${formatDay(latest)}.`;
   charts.weekBars($('mine-weeks'), { weeks, values: weekTotals(weeks, heard), label: `Detections per week at ${name}` });
   const list = $('mine-recordings');
-  for (const d of recent.filter((r) => r.soundscape?.url)) list.appendChild(recordingItem(d, name));
+  for (const d of clearestPerVisit(recent)) list.appendChild(recordingItem(d, name));
   window.addEventListener('resize', debounce(() => {
     charts.weekBars($('mine-weeks'), { weeks, values: weekTotals(weeks, heard), label: `Detections per week at ${name}` });
   }, 200));

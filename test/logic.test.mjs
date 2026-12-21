@@ -363,3 +363,27 @@ test('fetchSpeciesLastDay splits a box that fails, merges repeats and drops stat
   assert.match(calls[0].query, /name type state country/);
   assert.deepEqual(got.map((s) => [s.id, s.name, s.lat, s.lon]), [['1', 'S1', -10, -20], ['2', 'S2', 30, -97]]);
 });
+
+const heard = (id, ts, score, clip) => ({ id, timestamp: ts, score, soundscape: clip && { id: clip, url: `https://example.test/${clip}.flac` } });
+
+test('a clip with several detections is listed once', async () => {
+  const { distinctClips } = await import('../js/data.js');
+  const list = [heard('1', '2026-05-01T08:00:03Z', 9.4, 'a'), heard('2', '2026-05-01T08:00:01Z', 9.3, 'a'), heard('3', '2026-05-01T07:00:00Z', 9.2, null), heard('4', '2026-05-01T06:00:00Z', 9.1, 'b'), heard('5', '2026-05-01T05:00:00Z', 9, 'c')];
+  assert.deepEqual(distinctClips(list, 2).map((d) => d.id), ['1', '4']);
+});
+
+test('each visit gives its clearest recording, newest visit first', async () => {
+  const { clearestPerVisit } = await import('../js/data.js');
+  const list = [
+    heard('1', '2026-05-02T16:37:22-06:00', 8.2, 'a'),
+    heard('2', '2026-05-02T16:37:09-06:00', 9.2, 'b'),
+    heard('3', '2026-05-02T16:37:08-06:00', 9.3, 'b'),
+    heard('4', '2026-05-02T16:33:00-06:00', 9.9, null),
+    heard('5', '2026-05-02T16:32:09-06:00', 9.1, 'c'), // 4:59 after the last, so the same visit
+    heard('6', '2026-05-02T16:27:00-06:00', 9.0, 'd'), // 5:09 after, so another
+    heard('7', '2026-05-01T09:00:00-06:00', 8.8, 'e'),
+    heard('8', '2026-04-01T09:00:00-06:00', 9.8, 'f'),
+  ];
+  assert.deepEqual(clearestPerVisit(list).map((d) => d.id), ['3', '6', '7']);
+  assert.deepEqual(clearestPerVisit([]), []);
+});

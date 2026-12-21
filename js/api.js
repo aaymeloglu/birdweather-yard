@@ -332,7 +332,7 @@ export async function fetchTimeOfDay(id) {
   return data.timeOfDayDetectionCounts[0]?.bins || [];
 }
 
-export async function fetchTopRecordings(id, count = 4) {
+export async function fetchTopRecordings(id, count = 12) {
   const data = await gql(
     `query($id: ID!, $n: Int) { species(id: $id) { topDetections(first: $n, hasSoundscape: true) { nodes {
       ${DETECTION_FIELDS} station { name state country timezone }
@@ -342,12 +342,15 @@ export async function fetchTopRecordings(id, count = 4) {
   return data.species.topDetections.nodes;
 }
 
+// Without a period, `detections` covers only the last 24 hours. Pages stop at 100.
 export async function fetchSpeciesAtStation(speciesId, stationId) {
   const data = await gql(
     `query($sp: ID!, $st: ID!, $sps: [ID!], $sts: [ID!]) {
       station(id: $st) { id name timezone }
       dailyDetectionCounts(period: { count: 365, unit: "day" }, speciesIds: $sps, stationIds: $sts) { date total }
-      detections(first: 3, speciesId: $sp, stationIds: $sts) { nodes { ${DETECTION_FIELDS} station { name timezone } } }
+      detections(first: 100, period: { count: 365, unit: "day" }, speciesId: $sp, stationIds: $sts) {
+        nodes { id timestamp score soundscape { id url startTime endTime duration } station { name timezone } }
+      }
     }`,
     { sp: speciesId, st: stationId, sps: [speciesId], sts: [stationId] },
   );
