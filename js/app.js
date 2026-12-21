@@ -682,7 +682,7 @@ function renderLifeList() {
   const rows = allTime.topSpecies.map((t) => ({
     name: t.species.commonName,
     sci: t.species.scientificName,
-    url: t.species.ebirdUrl,
+    url: birdLink(t.speciesId),
     count: t.count,
     first: state.firstHeard.get(String(t.speciesId)) || '',
   }));
@@ -724,8 +724,6 @@ function renderLifeList() {
     if (r.url) {
       const a = document.createElement('a');
       a.href = r.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
       a.textContent = r.name;
       nameCell.appendChild(a);
     } else {
