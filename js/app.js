@@ -3,6 +3,7 @@ import {
   fetchSensorsNow, fetchSensorHistory, fetchRollups, fetchLight,
 } from './api.js';
 import { currentStationId, selectStation, forgetStation, parseStationInput, birdLink } from './station.js';
+import { setupBirdSearch } from './birdsearch.js';
 import { watchStation } from './live.js';
 import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
@@ -753,4 +754,5 @@ function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
+setupBirdSearch();
 boot();

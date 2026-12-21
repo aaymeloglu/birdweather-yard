@@ -10,7 +10,7 @@ No station is built in. Open the page and search for a station by name, paste a 
 
 ## Bird pages
 
-Tap a bird's name on the station page to open its own page, at `bird.html#species=<id>`. It has a map of the past year that plays week by week, showing what share of the BirdWeather stations in each area heard the bird. It also has when stations heard it over the last 24 hours, the highest-scoring recordings, and, when you've chosen a station, how often that station has heard it. Stations that heard a bird with no other station within 800 km hearing it the same week are left off the map, since those are usually misidentifications.
+Tap a bird's name on the station page, or search for one with the Find a bird box at the top of either page, to open its own page at `bird.html#species=<id>`. It has a map of the past year that plays week by week, showing what share of the BirdWeather stations in each area heard the bird. It also has when stations heard it over the last 24 hours, the highest-scoring recordings, and, when you've chosen a station, how often that station has heard it. Stations that heard a bird with no other station within 800 km hearing it the same week are left off the map, since those are usually misidentifications.
 
 ## Running locally
 

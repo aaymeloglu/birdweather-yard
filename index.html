@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 22c6-1 9-6 12-11 2 3 6 5 12 5-4 4-9 7-16 7-3 0-6 0-8-1z' fill='%232f6e5b'/%3E%3C/svg%3E">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -21,7 +21,14 @@
         <h1 id="station-name">Yard birds</h1>
         <p id="status" class="status" aria-live="polite"></p>
       </div>
-      <button id="change-station" class="link-button" type="button" hidden>Change station</button>
+      <div class="masthead-tools">
+        <button id="change-station" class="link-button" type="button" hidden>Change station</button>
+        <form id="bird-search" class="bird-search" role="search">
+          <label for="bird-search-input" class="visually-hidden">Find a bird</label>
+          <input id="bird-search-input" type="search" autocomplete="off" placeholder="Find a bird">
+          <ul id="bird-search-results" class="bird-search-results" hidden></ul>
+        </form>
+      </div>
     </div>
   </header>
 

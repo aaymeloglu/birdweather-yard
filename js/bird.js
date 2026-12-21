@@ -1,6 +1,6 @@
 // One bird species: where it was heard through the year, when in the day, and the best recordings.
 import {
-  fetchSpecies, searchSpecies, fetchSpeciesWeek, fetchListeningStations, fetchWeekStationTotals,
+  fetchSpecies, fetchSpeciesWeek, fetchListeningStations, fetchWeekStationTotals,
   fetchTimeOfDay, fetchTopRecordings, fetchSpeciesAtStation,
 } from './api.js';
 import { currentStationId, speciesFromHash, birdLink } from './station.js';
@@ -8,6 +8,7 @@ import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
 import { localDate, formatDay } from './time.js';
 import { loadClip, drawSonogram, play, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
+import { setupBirdSearch } from './birdsearch.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `${v < 0.1 && v > 0 ? (v * 100).toFixed(1) : Math.round(v * 100)}%`;
@@ -356,38 +357,6 @@ async function renderTimeOfDay(sp) {
 
 // ---------- Search ----------
 
-function setupSearch() {
-  const input = $('bird-search-input');
-  const results = $('bird-search-results');
-  let token = 0;
-  const run = debounce(async () => {
-    const q = input.value.trim();
-    const mine = ++token;
-    if (q.length < 2) { results.hidden = true; return; }
-    const found = await searchSpecies(q).catch(() => []);
-    if (mine !== token) return;
-    results.innerHTML = '';
-    for (const s of found) {
-      const li = document.createElement('li');
-      const a = document.createElement('a');
-      a.href = birdLink(s.id);
-      a.textContent = s.commonName;
-      const sci = document.createElement('span');
-      sci.className = 'sci-small';
-      sci.textContent = s.scientificName;
-      a.append(' ', sci);
-      li.appendChild(a);
-      results.appendChild(li);
-    }
-    results.hidden = !found.length;
-  }, 250);
-  input.addEventListener('input', run);
-  $('bird-search').addEventListener('submit', (e) => {
-    e.preventDefault();
-    results.querySelector('a')?.click();
-  });
-  document.addEventListener('click', (e) => { if (!$('bird-search').contains(e.target)) results.hidden = true; });
-}
 
 function debounce(fn, ms) {
   let t;
@@ -401,7 +370,7 @@ const scheme = matchMedia('(prefers-color-scheme: dark)');
 scheme.addEventListener('change', () => window.dispatchEvent(new Event('resize')));
 
 async function main() {
-  setupSearch();
+  setupBirdSearch();
   window.addEventListener('hashchange', () => location.reload());
   const id = speciesFromHash(location.hash);
   if (!id) {
