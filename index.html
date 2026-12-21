@@ -21,30 +21,37 @@
         <h1 id="station-name">Yard birds</h1>
         <p id="status" class="status" aria-live="polite"></p>
       </div>
-      <div class="masthead-tools">
-        <button id="change-station" class="link-button" type="button" hidden>Change station</button>
-        <form id="bird-search" class="bird-search" role="search">
-          <label for="bird-search-input" class="visually-hidden">Find a bird</label>
-          <input id="bird-search-input" type="search" autocomplete="off" placeholder="Find a bird">
-          <ul id="bird-search-results" class="bird-search-results" hidden></ul>
-        </form>
-      </div>
+      <button id="change-station" class="link-button" type="button" hidden>Change station</button>
     </div>
   </header>
 
   <main id="main" class="wrap">
     <section id="picker" class="picker" hidden aria-labelledby="picker-title">
-      <h2 id="picker-title">Choose a BirdWeather station</h2>
-      <p>Search by station name, or paste a station link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>.</p>
-      <form id="picker-form" class="picker-form" role="search">
-        <label for="picker-input" class="visually-hidden">Station name, link or ID</label>
-        <input id="picker-input" type="search" autocomplete="off" placeholder="Station name, link or ID" required>
-        <button type="submit">Find station</button>
-      </form>
-      <p id="picker-message" class="picker-message" aria-live="polite"></p>
-      <ul id="picker-results" class="picker-results"></ul>
+      <div class="picker-columns">
+        <div class="picker-column">
+          <h2 id="picker-title">Choose a BirdWeather station</h2>
+          <p>Search by name, or paste a link or ID from <a href="https://app.birdweather.com" rel="noopener">BirdWeather</a>.</p>
+          <form id="picker-form" class="picker-form" role="search" aria-label="Stations">
+            <label for="picker-input" class="visually-hidden">Station name, link or ID</label>
+            <input id="picker-input" type="search" autocomplete="off" placeholder="Station name, link or ID" required>
+            <button type="submit">Find station</button>
+          </form>
+          <p id="picker-message" class="picker-message" aria-live="polite"></p>
+          <ul id="picker-results" class="picker-results"></ul>
+        </div>
+        <div class="picker-column">
+          <h2>Look up a bird</h2>
+          <p>Search by common or scientific name.</p>
+          <form id="bird-search" class="picker-form" role="search" aria-label="Birds">
+            <label for="bird-search-input" class="visually-hidden">Bird name</label>
+            <input id="bird-search-input" type="search" autocomplete="off" placeholder="Bird name" required>
+            <button type="submit">Find bird</button>
+            <ul id="bird-search-results" class="bird-search-results" hidden></ul>
+          </form>
+        </div>
+      </div>
       <div class="map-head">
-        <h3>Or find one on the map</h3>
+        <h3>Or find a station on the map</h3>
         <button id="near-me" class="link-button" type="button" hidden>Show stations near me</button>
       </div>
       <p id="map-status" class="map-status" aria-live="polite"></p>

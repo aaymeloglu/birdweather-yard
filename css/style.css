@@ -96,7 +96,6 @@ h1, h2, h3 { text-wrap: balance; }
 /* Masthead */
 .masthead { padding: 36px 0 8px; }
 .masthead-inner { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.masthead-tools { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .status { margin: 8px 0 0; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .status .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
 .status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
@@ -215,10 +214,13 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 /* Picker */
 .picker { margin-top: 32px; }
 .picker p { color: var(--ink-2); }
-.picker-form { display: flex; gap: 8px; margin-top: 16px; }
+.picker-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+@media (max-width: 860px) { .picker-columns { grid-template-columns: minmax(0, 1fr); } }
+.picker-form { position: relative; display: flex; gap: 8px; margin-top: 16px; }
 .picker-form input {
-  flex: 1; font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink);
+  flex: 1; min-width: 0; font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink);
 }
+.picker-form button { white-space: nowrap; }
 .picker-form button, .picker-results button {
   font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: var(--ink); color: var(--paper); cursor: pointer;
 }
@@ -317,8 +319,10 @@ th button:focus-visible { outline: 2px solid var(--accent); }
 .hero-text h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 
 @media (max-width: 560px) {
-  .masthead-tools, .bird-search { width: 100%; }
+  .bird-search { width: 100%; }
   .bird-search input { width: 100%; }
   .bird-search-results { left: 0; right: 0; }
   .bird-search-results a { white-space: normal; }
 }
+.picker-form .bird-search-results { left: 0; right: 0; }
+.bird-search-results .none { padding: 8px 10px; color: var(--ink-2); }
