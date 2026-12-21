@@ -42,14 +42,14 @@ export function mergeDetections(existing, incoming) {
 }
 
 // One clip holds a detection for every few seconds a bird keeps calling. Keep the first of each clip.
-export function distinctClips(detections, count) {
+export function distinctClips(detections) {
   const seen = new Set();
   return detections.filter((d) => {
     const id = d.soundscape?.url && d.soundscape.id;
     if (!id || seen.has(id)) return false;
     seen.add(id);
     return true;
-  }).slice(0, count);
+  });
 }
 
 // The clearest recording from each of a bird's latest visits. Takes detections newest first; a visit

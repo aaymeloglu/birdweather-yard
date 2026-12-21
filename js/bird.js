@@ -355,7 +355,8 @@ async function renderYear(sp, weeks, recording, layer, view) {
 
 let playingButton = null;
 
-function recordingItem(det, where) {
+// If the clip won't load, `spare` can give an item to show in its place.
+function recordingItem(det, where, spare = () => null) {
   const li = document.createElement('li');
   li.className = 'recording';
   const fig = document.createElement('figure');
@@ -396,6 +397,8 @@ function recordingItem(det, where) {
       placeWindow(win, sc, clip.duration);
       btn.disabled = false;
     } catch {
+      const other = spare();
+      if (other) { li.replaceWith(other); return; }
       text.textContent = `${where}. The recording didn't load.`;
     } finally {
       frame.classList.remove('loading');
@@ -435,10 +438,15 @@ function placeName(st) {
 async function renderBest(sp) {
   const list = $('best');
   try {
-    const recs = distinctClips(await fetchTopRecordings(sp.id), 4);
+    const recs = distinctClips(await fetchTopRecordings(sp.id));
     list.innerHTML = '';
     if (!recs.length) { list.outerHTML = '<p class="empty">No recordings yet.</p>'; return; }
-    for (const d of recs) list.appendChild(recordingItem(d, placeName(d.station)));
+    // Some stations upload clips that browsers can't decode; the next best takes their place.
+    const next = () => {
+      const d = recs.shift();
+      return d ? recordingItem(d, placeName(d.station), next) : null;
+    };
+    for (let i = 0; i < 4 && recs.length; i++) list.appendChild(next());
   } catch (e) {
     list.innerHTML = `<li class="empty">Couldn't load recordings.</li>`;
   }

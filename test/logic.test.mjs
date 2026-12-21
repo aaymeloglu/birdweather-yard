@@ -369,7 +369,7 @@ const heard = (id, ts, score, clip) => ({ id, timestamp: ts, score, soundscape: 
 test('a clip with several detections is listed once', async () => {
   const { distinctClips } = await import('../js/data.js');
   const list = [heard('1', '2026-05-01T08:00:03Z', 9.4, 'a'), heard('2', '2026-05-01T08:00:01Z', 9.3, 'a'), heard('3', '2026-05-01T07:00:00Z', 9.2, null), heard('4', '2026-05-01T06:00:00Z', 9.1, 'b'), heard('5', '2026-05-01T05:00:00Z', 9, 'c')];
-  assert.deepEqual(distinctClips(list, 2).map((d) => d.id), ['1', '4']);
+  assert.deepEqual(distinctClips(list).map((d) => d.id), ['1', '4', '5']);
 });
 
 test('each visit gives its clearest recording, newest visit first', async () => {
