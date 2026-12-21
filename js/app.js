@@ -267,7 +267,8 @@ function renderHeroMeta() {
     a.href = det.species.ebirdUrl || det.species.wikipediaUrl;
     a.rel = 'noopener';
     a.target = '_blank';
-    a.textContent = det.species.ebirdUrl ? 'About this bird on eBird' : 'About this bird';
+    const about = `About this ${det.species.classification === 'bat' ? 'bat' : 'bird'}`;
+    a.textContent = det.species.ebirdUrl ? `${about} on eBird` : about;
     links.appendChild(a);
   }
   for (const text of [when, conf]) {

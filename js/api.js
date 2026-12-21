@@ -24,7 +24,7 @@ export async function gql(query, variables = {}) {
   return body.data;
 }
 
-const SPECIES_FIELDS = `id commonName scientificName imageUrl thumbnailUrl imageCredit ebirdUrl wikipediaUrl`;
+const SPECIES_FIELDS = `id commonName scientificName imageUrl thumbnailUrl imageCredit ebirdUrl wikipediaUrl classification`;
 
 export const DETECTION_FIELDS = `
   id timestamp confidence probability score
