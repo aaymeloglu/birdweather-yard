@@ -104,16 +104,28 @@ export function placeWindow(el, soundscape, duration) {
   el.style.width = `${((endTime - startTime) / duration) * 100}%`;
 }
 
+export class ArchivedClipError extends Error {
+  constructor() { super('BirdWeather has archived this recording.'); }
+}
+
+async function readClip(response) {
+  if (response.ok) return response.arrayBuffer();
+  // S3 also returns 403 for unrelated errors, such as a denied request.
+  if (response.status === 403) {
+    const xml = await response.text();
+    if (xml.includes('<Code>InvalidObjectState</Code>') &&
+        /<AccessTier>(?:DEEP_)?ARCHIVE_ACCESS<\/AccessTier>/.test(xml)) {
+      throw new ArchivedClipError();
+    }
+  }
+  throw new Error(`Clip returned ${response.status}`);
+}
+
 const cache = new Map();
 // Resolves to { duration, ultrasonic, recorded, audible }: the clip as recorded, and as played.
 export async function loadClip(url) {
   if (!cache.has(url)) {
-    cache.set(url, fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Clip returned ${r.status}`);
-        return r.arrayBuffer();
-      })
-      .then(decode));
+    cache.set(url, fetch(url).then(readClip).then(decode));
   }
   return cache.get(url);
 }

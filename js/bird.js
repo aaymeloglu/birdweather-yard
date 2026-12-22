@@ -8,7 +8,7 @@ import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
 import { audioSearch, distinctClips, clearestPerVisit } from './data.js';
 import { localDate, formatDay, formatStamp, ago } from './time.js';
 import { placeFromStation, lookUpPlace, recordingPlace } from './place.js';
-import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
+import { ArchivedClipError, loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
 import { setupBirdSearch } from './birdsearch.js';
 
@@ -392,11 +392,11 @@ function recordingItem(det, name, { place = '', onFailure } = {}) {
   btn.disabled = true;
   const text = document.createElement('span');
   text.className = 'sono-note';
-  let failed = false;
+  let caption = formatStamp(det.timestamp) + '.';
   const label = (at) => {
     const where = recordingPlace(name, at);
     btn.setAttribute('aria-label', `Play the recording from ${where}`);
-    text.textContent = `${where}. ${failed ? 'The recording didn\'t load' : formatStamp(det.timestamp)}.`;
+    text.textContent = `${where}. ${caption}`;
   };
   let at = typeof place === 'string' ? place : '';
   label(at);
@@ -413,9 +413,9 @@ function recordingItem(det, name, { place = '', onFailure } = {}) {
       drawSonogram(canvas, clip, sonoColors());
       placeWindow(win, sc, clip.duration);
       btn.disabled = false;
-    } catch {
-      if (onFailure) { onFailure(li); return; }
-      failed = true;
+    } catch (error) {
+      if (onFailure) { onFailure(li, error); return; }
+      caption = error instanceof ArchivedClipError ? error.message : "The recording didn't load.";
       label(at);
       li.replaceChildren(text);
     } finally {
@@ -468,10 +468,18 @@ async function renderBest(sp) {
     list.innerHTML = '';
     if (!recs.length) return unavailable('No recordings yet on BirdWeather.');
     // Archived files and undecodable clips can still appear in the rankings.
-    const onFailure = (li) => {
+    const total = recs.length;
+    let archived = 0;
+    const onFailure = (li, error) => {
+      if (error instanceof ArchivedClipError) archived++;
       if (recs.length) return li.replaceWith(next());
       li.remove();
-      if (!list.childElementCount) unavailable('BirdWeather audio is unavailable right now.');
+      if (list.childElementCount) return;
+      if (archived === total) {
+        unavailable(total === 1 ? error.message : 'BirdWeather has archived these recordings.');
+      } else {
+        unavailable("Couldn't load recordings from BirdWeather.");
+      }
     };
     const next = () => {
       const d = recs.shift();

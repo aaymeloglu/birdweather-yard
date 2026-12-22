@@ -376,6 +376,27 @@ test('recording captions do not repeat a place already in the station name', asy
   assert.equal(recordingPlace('', ''), 'Unknown station');
 });
 
+test('only confirmed S3 archive errors count as archived recordings', async (t) => {
+  const { loadClip, ArchivedClipError } = await import('../js/spectrogram.js');
+  const archived = (tier) => `<Error><Code>InvalidObjectState</Code><AccessTier>${tier}</AccessTier></Error>`;
+  const responses = [
+    [403, archived('ARCHIVE_ACCESS')],
+    [403, archived('DEEP_ARCHIVE_ACCESS')],
+    [403, '<Error><Code>AccessDenied</Code></Error>'],
+    [403, '<Error><Code>InvalidObjectState</Code></Error>'],
+    [503, 'Service unavailable'],
+  ];
+  t.mock.method(globalThis, 'fetch', async () => {
+    const [status, body] = responses.shift();
+    return new Response(body, { status });
+  });
+  await assert.rejects(loadClip('archive'), ArchivedClipError);
+  await assert.rejects(loadClip('deep-archive'), ArchivedClipError);
+  await assert.rejects(loadClip('denied'), /Clip returned 403/);
+  await assert.rejects(loadClip('unknown-tier'), /Clip returned 403/);
+  await assert.rejects(loadClip('offline'), /Clip returned 503/);
+});
+
 test('the recording fallback searches for audio of the same species', async () => {
   const { audioSearch } = await import('../js/data.js');
   const url = new URL(audioSearch('https://ebird.org/species/rebpar1'));
