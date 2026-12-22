@@ -366,6 +366,26 @@ test('fetchSpeciesLastDay splits a box that fails, merges repeats and drops stat
 
 const heard = (id, ts, score, clip) => ({ id, timestamp: ts, score, soundscape: clip && { id: clip, url: `https://example.test/${clip}.flac` } });
 
+test('recording captions do not repeat a place already in the station name', async () => {
+  const { recordingPlace } = await import('../js/place.js');
+  assert.equal(recordingPlace('Laikipia, Kenya', 'Laikipia, Kenya'), 'Laikipia, Kenya');
+  assert.equal(recordingPlace('Hide, Laikipia, Kenya', 'Laikipia, Kenya'), 'Hide, Laikipia, Kenya');
+  assert.equal(recordingPlace('Hide', 'Laikipia, Kenya'), 'Hide, Laikipia, Kenya');
+  assert.equal(recordingPlace('', 'Kenya'), 'Kenya');
+  assert.equal(recordingPlace('Hide', ''), 'Hide');
+  assert.equal(recordingPlace('', ''), 'Unknown station');
+});
+
+test('the recording fallback searches for audio of the same species', async () => {
+  const { audioSearch } = await import('../js/data.js');
+  const url = new URL(audioSearch('https://ebird.org/species/rebpar1'));
+  assert.equal(url.hostname, 'search.macaulaylibrary.org');
+  assert.equal(url.searchParams.get('taxonCode'), 'rebpar1');
+  assert.equal(url.searchParams.get('mediaType'), 'audio');
+  assert.equal(audioSearch(null), null);
+  assert.equal(audioSearch('https://ebird.org/'), null);
+});
+
 test('a clip with several detections is listed once', async () => {
   const { distinctClips } = await import('../js/data.js');
   const list = [heard('1', '2026-05-01T08:00:03Z', 9.4, 'a'), heard('2', '2026-05-01T08:00:01Z', 9.3, 'a'), heard('3', '2026-05-01T07:00:00Z', 9.2, null), heard('4', '2026-05-01T06:00:00Z', 9.1, 'b'), heard('5', '2026-05-01T05:00:00Z', 9, 'c')];

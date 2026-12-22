@@ -17,6 +17,14 @@ export function kmBetween(a, b) {
 
 const inWords = (s) => [s?.state, s?.country].filter(Boolean).join(', ');
 
+// Some stations are named for their location, e.g. "Laikipia, Kenya".
+export function recordingPlace(name, place) {
+  const station = name.toLowerCase();
+  const location = place.toLowerCase();
+  if (station === location || station.endsWith(`, ${location}`)) return name || 'Unknown station';
+  return [name, place].filter(Boolean).join(', ');
+}
+
 // "Texas, United States" when the station's own place holds for this recording, or null when it has to be
 // looked up from the coordinates.
 export function placeFromStation({ coords, station }) {

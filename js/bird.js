@@ -5,9 +5,9 @@ import {
 } from './api.js';
 import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
-import { distinctClips, clearestPerVisit } from './data.js';
+import { audioSearch, distinctClips, clearestPerVisit } from './data.js';
 import { localDate, formatDay, formatStamp, ago } from './time.js';
-import { placeFromStation, lookUpPlace } from './place.js';
+import { placeFromStation, lookUpPlace, recordingPlace } from './place.js';
 import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
 import { setupBirdSearch } from './birdsearch.js';
@@ -370,8 +370,7 @@ async function renderYear(sp, weeks, recording, layer, view) {
 let playingButton = null;
 
 // `name` is the station's; `place` is where the recording was made, or a promise of it.
-// If the clip won't load, `spare` can give an item to show in its place.
-function recordingItem(det, name, { place = '', spare = () => null } = {}) {
+function recordingItem(det, name, { place = '', onFailure } = {}) {
   const li = document.createElement('li');
   li.className = 'recording';
   const fig = document.createElement('figure');
@@ -395,7 +394,7 @@ function recordingItem(det, name, { place = '', spare = () => null } = {}) {
   text.className = 'sono-note';
   let failed = false;
   const label = (at) => {
-    const where = [name, at].filter(Boolean).join(', ') || 'Unknown station';
+    const where = recordingPlace(name, at);
     btn.setAttribute('aria-label', `Play the recording from ${where}`);
     text.textContent = `${where}. ${failed ? 'The recording didn\'t load' : formatStamp(det.timestamp)}.`;
   };
@@ -415,10 +414,10 @@ function recordingItem(det, name, { place = '', spare = () => null } = {}) {
       placeWindow(win, sc, clip.duration);
       btn.disabled = false;
     } catch {
-      const other = spare();
-      if (other) { li.replaceWith(other); return; }
+      if (onFailure) { onFailure(li); return; }
       failed = true;
       label(at);
+      li.replaceChildren(text);
     } finally {
       frame.classList.remove('loading');
     }
@@ -449,20 +448,39 @@ function recordingItem(det, name, { place = '', spare = () => null } = {}) {
 
 async function renderBest(sp) {
   const list = $('best');
+  const unavailable = (message) => {
+    $('best-title').textContent = 'Recordings';
+    const note = list.parentElement.querySelector('.lede');
+    note.textContent = message;
+    const url = audioSearch(sp.ebirdUrl);
+    if (url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = 'Find recordings in the Macaulay Library';
+      note.append(' ', link, '.');
+    }
+    list.remove();
+  };
   try {
     const recs = distinctClips(await fetchTopRecordings(sp.id));
     list.innerHTML = '';
-    if (!recs.length) { list.outerHTML = '<p class="empty">No recordings yet.</p>'; return; }
-    // Some stations upload clips that browsers can't decode; the next best takes their place.
+    if (!recs.length) return unavailable('No recordings yet on BirdWeather.');
+    // Archived files and undecodable clips can still appear in the rankings.
+    const onFailure = (li) => {
+      if (recs.length) return li.replaceWith(next());
+      li.remove();
+      if (!list.childElementCount) unavailable('BirdWeather audio is unavailable right now.');
+    };
     const next = () => {
       const d = recs.shift();
-      if (!d) return null;
       const name = (d.station?.name || '').replace(/\s+/g, ' ').trim();
-      return recordingItem(d, name, { place: placeFromStation(d) ?? lookUpPlace(d.coords), spare: next });
+      return recordingItem(d, name, { place: placeFromStation(d) ?? lookUpPlace(d.coords), onFailure });
     };
     for (let i = 0; i < 4 && recs.length; i++) list.appendChild(next());
   } catch (e) {
-    list.innerHTML = `<li class="empty">Couldn't load recordings.</li>`;
+    unavailable("Couldn't load recordings from BirdWeather.");
   }
 }
 

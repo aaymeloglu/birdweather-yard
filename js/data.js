@@ -41,6 +41,12 @@ export function mergeDetections(existing, incoming) {
   return { list, fresh };
 }
 
+// The Macaulay Library uses the same species codes as eBird.
+export function audioSearch(ebirdUrl) {
+  const code = ebirdUrl?.match(/^https?:\/\/(?:www\.)?ebird\.org\/species\/([a-z0-9]+)(?:[/?#]|$)/i)?.[1];
+  return code ? `https://search.macaulaylibrary.org/catalog?taxonCode=${code}&mediaType=audio` : null;
+}
+
 // One clip holds a detection for every few seconds a bird keeps calling. Keep the first of each clip.
 export function distinctClips(detections) {
   const seen = new Set();
