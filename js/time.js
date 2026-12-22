@@ -48,6 +48,16 @@ export function ago(date, now = new Date()) {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
+// "Nov 8, 2026, 8:39 AM" from a timestamp such as "2026-11-08T08:39:20+02:00", as the clock read where it was
+// made. A timestamp in UTC doesn't say what the local time was, so it gives only the date.
+export function formatStamp(timestamp) {
+  const local = /[+-]\d\d:\d\d$/.test(timestamp);
+  return new Date(`${timestamp.slice(0, 19)}Z`).toLocaleString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    ...(local && { hour: 'numeric', minute: '2-digit' }),
+  });
+}
+
 // "Dec 20", or "Dec 20, 2024" when it isn't this year.
 export function formatDay(isoDate, { now = new Date() } = {}) {
   const d = new Date(`${isoDate}T12:00:00Z`);

@@ -397,3 +397,20 @@ test('one broken station does not lose the other top recordings', async (t) => {
   reply({ errors, data: null });
   await assert.rejects(fetchTopRecordings('9'), /Station.timezone/);
 });
+
+test('a recording takes its station\'s place only while the station is still there', async () => {
+  const { placeFromStation, kmBetween } = await import('../js/place.js');
+  const station = { state: 'Texas', country: 'United States', coords: { lat: 30, lon: -97 } };
+  assert.equal(placeFromStation({ coords: { lat: 30.01, lon: -97.01 }, station }), 'Texas, United States');
+  assert.equal(placeFromStation({ coords: { lat: 41.9, lon: -83.4 }, station }), null);
+  assert.equal(placeFromStation({ coords: { lat: 0, lon: 32 }, station: { state: null, country: null, coords: null } }), null);
+  assert.equal(placeFromStation({ coords: { lat: 0, lon: 32 }, station: null }), null);
+  assert.equal(placeFromStation({ coords: null, station: null }), '');
+  assert.ok(Math.abs(kmBetween({ lat: 0, lon: 179.5 }, { lat: 0, lon: -179.5 }) - 111.2) < 0.5);
+});
+
+test('recording times read as the clock did where they were made', async () => {
+  const { formatStamp } = await import('../js/time.js');
+  assert.equal(formatStamp('2026-11-08T08:39:20+02:00').replace(/\s/g, ' '), 'Nov 8, 2026, 8:39 AM');
+  assert.equal(formatStamp('2026-01-31T05:54:19Z'), 'Jan 31, 2026');
+});

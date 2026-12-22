@@ -288,6 +288,19 @@ export async function fetchLastDayAtStation(speciesId, stationId) {
   return { count: totalCount, latest: nodes[0] ? new Date(nodes[0].timestamp) : null };
 }
 
+// Stations that recorded anything in the past year, in a box reaching `km` each way from a point.
+export async function fetchStationsNear({ lat, lon }, km) {
+  const dLat = km / 111;
+  const dLon = dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  const data = await gql(
+    `query($sw: InputLocation, $ne: InputLocation) {
+      stations(first: 1000, period: { count: 365, unit: "day" }, sw: $sw, ne: $ne) { nodes { state country coords { lat lon } } }
+    }`,
+    { sw: { lat: lat - dLat, lon: lon - dLon }, ne: { lat: lat + dLat, lon: lon + dLon } },
+  );
+  return data.stations.nodes;
+}
+
 // Every station that recorded anything in the past year.
 export async function fetchListeningStations({ maxPages = 5 } = {}) {
   const out = [];
@@ -332,12 +345,12 @@ export async function fetchTimeOfDay(id) {
   return data.timeOfDayDetectionCounts[0]?.bins || [];
 }
 
-// One station with a broken record (no time zone, say) makes the API report an error beside the full list,
+// One station with a broken record makes the API report an error beside the full list,
 // with just that station blank, so keep whatever came back.
 export async function fetchTopRecordings(id, count = 12) {
   const { data, errors } = await gqlBody(
     `query($id: ID!, $n: Int) { species(id: $id) { topDetections(first: $n, hasSoundscape: true) { nodes {
-      ${DETECTION_FIELDS} station { name state country timezone }
+      ${DETECTION_FIELDS} coords { lat lon } station { name state country coords { lat lon } }
     } } } }`,
     { id, n: count },
   );
@@ -350,7 +363,7 @@ export async function fetchTopRecordings(id, count = 12) {
 export async function fetchLastHeard(id) {
   const data = await gql(
     `query($id: ID!) { detections(first: 1, speciesId: $id, period: { count: 365, unit: "day" }) {
-      nodes { timestamp station { state country } }
+      nodes { timestamp coords { lat lon } station { state country coords { lat lon } } }
     } }`,
     { id },
   );

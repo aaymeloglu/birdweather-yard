@@ -6,7 +6,8 @@ import {
 import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
 import { distinctClips, clearestPerVisit } from './data.js';
-import { localDate, formatDay, ago } from './time.js';
+import { localDate, formatDay, formatStamp, ago } from './time.js';
+import { placeFromStation, lookUpPlace } from './place.js';
 import { loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import * as charts from './charts.js';
 import { setupBirdSearch } from './birdsearch.js';
@@ -184,7 +185,7 @@ function lastDay(sp, layer, view, userMoved) {
   const findLastHeard = async () => {
     const d = await fetchLastHeard(sp.id).catch(() => null);
     if (!d) return '';
-    const place = [d.station?.state, d.station?.country].filter(Boolean).join(', ');
+    const place = placeFromStation(d) ?? await lookUpPlace(d.coords);
     return ` Last heard ${formatDay(d.timestamp.slice(0, 10))}${place ? ` in ${place}` : ''}.`;
   };
 
@@ -368,8 +369,9 @@ async function renderYear(sp, weeks, recording, layer, view) {
 
 let playingButton = null;
 
+// `name` is the station's; `place` is where the recording was made, or a promise of it.
 // If the clip won't load, `spare` can give an item to show in its place.
-function recordingItem(det, where, spare = () => null) {
+function recordingItem(det, name, { place = '', spare = () => null } = {}) {
   const li = document.createElement('li');
   li.className = 'recording';
   const fig = document.createElement('figure');
@@ -388,16 +390,18 @@ function recordingItem(det, where, spare = () => null) {
   btn.className = 'play';
   btn.type = 'button';
   btn.innerHTML = PLAY_ICON;
-  btn.setAttribute('aria-label', `Play the recording from ${where}`);
   btn.disabled = true;
   const text = document.createElement('span');
   text.className = 'sono-note';
-  const when = new Date(det.timestamp).toLocaleString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-    timeZone: det.station?.timezone,
-  });
-  // Without the station's time zone, give just the date, which the timestamp carries in local time.
-  text.textContent = `${where}. ${det.station?.timezone ? when : formatDay(det.timestamp.slice(0, 10))}.`;
+  let failed = false;
+  const label = (at) => {
+    const where = [name, at].filter(Boolean).join(', ') || 'Unknown station';
+    btn.setAttribute('aria-label', `Play the recording from ${where}`);
+    text.textContent = `${where}. ${failed ? 'The recording didn\'t load' : formatStamp(det.timestamp)}.`;
+  };
+  let at = typeof place === 'string' ? place : '';
+  label(at);
+  Promise.resolve(place).then((p) => { at = p; label(at); });
   cap.append(btn, text);
   fig.append(frame, cap);
   li.appendChild(fig);
@@ -413,7 +417,8 @@ function recordingItem(det, where, spare = () => null) {
     } catch {
       const other = spare();
       if (other) { li.replaceWith(other); return; }
-      text.textContent = `${where}. The recording didn't load.`;
+      failed = true;
+      label(at);
     } finally {
       frame.classList.remove('loading');
     }
@@ -442,13 +447,6 @@ function recordingItem(det, where, spare = () => null) {
   return li;
 }
 
-function placeName(st) {
-  if (!st) return 'Unknown station';
-  const name = (st.name || '').replace(/\s+/g, ' ').trim();
-  const where = [st.state, st.country].filter(Boolean).join(', ');
-  return [name, where].filter(Boolean).join(', ');
-}
-
 async function renderBest(sp) {
   const list = $('best');
   try {
@@ -458,7 +456,9 @@ async function renderBest(sp) {
     // Some stations upload clips that browsers can't decode; the next best takes their place.
     const next = () => {
       const d = recs.shift();
-      return d ? recordingItem(d, placeName(d.station), next) : null;
+      if (!d) return null;
+      const name = (d.station?.name || '').replace(/\s+/g, ' ').trim();
+      return recordingItem(d, name, { place: placeFromStation(d) ?? lookUpPlace(d.coords), spare: next });
     };
     for (let i = 0; i < 4 && recs.length; i++) list.appendChild(next());
   } catch (e) {
