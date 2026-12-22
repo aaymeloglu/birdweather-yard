@@ -137,6 +137,7 @@ function lastDay(sp, layer, view, userMoved) {
   const REFRESH = 5 * 60000;
   let stations = null;
   let loadedAt = 0;
+  const heardAt = new Map(); // station ID -> what it heard, so going back to a dot doesn't ask again
   const status = (text) => { $('day-status').textContent = text; };
 
   const popup = (popupBody) => (s, relayout) => popupBody(s, {
@@ -144,7 +145,8 @@ function lastDay(sp, layer, view, userMoved) {
     loading: 'Loading',
     fill: async ({ today }) => {
       try {
-        const { count, latest } = await fetchLastDayAtStation(sp.id, s.id);
+        if (!heardAt.has(s.id)) heardAt.set(s.id, await fetchLastDayAtStation(sp.id, s.id));
+        const { count, latest } = heardAt.get(s.id);
         if (!latest) today.textContent = 'Not heard here in the last 24 hours.';
         else if (count === 1) today.textContent = `Heard once in the last 24 hours, ${ago(latest)}.`;
         else today.textContent = `Heard ${count.toLocaleString()} times in the last 24 hours, most recently ${ago(latest)}.`;
@@ -199,6 +201,7 @@ function lastDay(sp, layer, view, userMoved) {
         try {
           stations = await fetchSpeciesLastDay(sp.id);
           loadedAt = Date.now();
+          heardAt.clear();
         } catch (e) {
           if (!stations) { status(`The last 24 hours didn't load: ${e.message}`); return; }
         }

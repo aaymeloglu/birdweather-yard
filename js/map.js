@@ -108,8 +108,97 @@ async function fillToday(id, { sub, today }) {
   }
 }
 
+// Opens a dot's popup while the mouse rests on it. It stays while the mouse is on the dot or in the popup;
+// a click keeps it open.
+function hoverPopups(map) {
+  const OPEN_MS = 120; // long enough that sweeping across dots doesn't open (and fetch) each one
+  const CLOSE_MS = 250; // long enough to get from the dot into the popup
+  const TIP = 13; // from the dot's center to the popup's edge
+  const EDGE = 8;
+  const canHover = matchMedia('(hover: hover)');
+  let shown = null; // the dot whose popup the mouse opened
+  let kept = null; // the dot whose popup a click opened or kept
+  let timer = null;
+  const wait = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  const stay = () => clearTimeout(timer);
+  const close = () => { stay(); shown?.closePopup(); };
+  const closeSoon = () => { if (shown) wait(close, CLOSE_MS); else stay(); };
+
+  // Panning would slide the dot out from under the mouse, so fit the popup around the dot instead:
+  // below it when there's no room above, and shifted sideways near the map's edges.
+  const place = (m) => {
+    const popup = m.getPopup();
+    const el = popup.getElement();
+    const size = map.getSize();
+    const dot = map.latLngToContainerPoint(m.getLatLng());
+    const h = el.offsetHeight;
+    const half = el.offsetWidth / 2;
+    const below = dot.y < h + TIP + EDGE && size.y - dot.y > dot.y;
+    const dx = Math.round(Math.max(half + EDGE, Math.min(size.x - half - EDGE, dot.x)) - dot.x);
+    // Leaflet leaves 20px under a popup for its tip.
+    popup.options.offset = [dx, below ? h + 20 + TIP : 20 - TIP];
+    el.classList.toggle('map-pop-below', below);
+    el.style.setProperty('--tip-shift', `${-dx}px`);
+  };
+
+  const open = (m) => {
+    const popup = m.getPopup();
+    popup.options.autoPan = false;
+    m.openPopup();
+    shown = m;
+    const el = popup.getElement();
+    el.onmouseenter = stay;
+    el.onmouseleave = closeSoon;
+    relayout(m);
+  };
+  const relayout = (m) => {
+    const popup = m.getPopup();
+    if (!popup?.isOpen()) return;
+    popup.update();
+    if (popup.options.autoPan) return;
+    place(m);
+    popup.update();
+  };
+  const onMoveStart = () => { if (shown) close(); else stay(); };
+  map.on('movestart', onMoveStart);
+
+  return {
+    relayout,
+    add(m) {
+      m.on('mouseover', () => {
+        if (!canHover.matches || kept) return;
+        if (shown === m) stay();
+        else wait(() => open(m), OPEN_MS);
+      });
+      m.on('mouseout', closeSoon);
+      m.on('click', () => {
+        stay();
+        shown = null;
+        kept = m;
+        // Leaflet has just moved the popup to the click; put it back on the dot.
+        if (!m.getPopup().options.autoPan) m.getPopup().setLatLng(m.getLatLng());
+      });
+      m.on('popupclose', () => {
+        if (shown === m) shown = null;
+        if (kept === m) kept = null;
+        const popup = m.getPopup();
+        popup.options.autoPan = true;
+        popup.options.offset = [0, 20 - TIP];
+        popup.getElement()?.classList.remove('map-pop-below');
+        popup.getElement()?.style.removeProperty('--tip-shift');
+      });
+    },
+    remove() {
+      stay();
+      map.off('movestart', onMoveStart);
+    },
+  };
+}
+
 // A tappable dot for each station (`{ id, lat, lon, ... }`). `popup(station, relayout)` builds what a tap shows.
-export function stationDots(L, map, stations, popup) {
+// With `hover`, resting the mouse on a dot shows it too.
+export function stationDots(L, map, stations, popup, { hover = false } = {}) {
+  const hovering = hover ? hoverPopups(map) : null;
   const renderer = L.canvas({ padding: 0.5, tolerance: 6 });
   const fill = cssVar('--seq-4');
   const ring = cssVar('--surface');
@@ -119,8 +208,9 @@ export function stationDots(L, map, stations, popup) {
     });
     // Leaflet calls the content function again on update(), so build the body once per opening.
     let body = null;
-    m.bindPopup(() => (body ||= popup(s, () => m.getPopup()?.update())), { maxWidth: 260, autoPanPadding: [24, 24] });
+    m.bindPopup(() => (body ||= popup(s, () => (hovering ? hovering.relayout(m) : m.getPopup()?.update()))), { maxWidth: 260, autoPanPadding: [24, 24] });
     m.on('popupclose', () => { body = null; });
+    hovering?.add(m);
     return m;
   });
   const group = L.layerGroup(markers).addTo(map);
@@ -153,6 +243,7 @@ export function stationDots(L, map, stations, popup) {
 
   return {
     remove() {
+      hovering?.remove();
       map.off('zoomend', resize);
       map.off('move', onMove);
       group.remove();

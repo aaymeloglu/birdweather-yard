@@ -108,7 +108,7 @@ export async function heatMap(el) {
       map.closePopup();
       canvas.style.display = 'none';
       map.setMaxZoom(DOTS_MAX_ZOOM);
-      dots = stationDots(L, map, stations, popup);
+      dots = stationDots(L, map, stations, popup, { hover: true });
     },
     showHeat() {
       if (!dots) return;
