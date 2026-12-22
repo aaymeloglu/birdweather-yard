@@ -332,14 +332,29 @@ export async function fetchTimeOfDay(id) {
   return data.timeOfDayDetectionCounts[0]?.bins || [];
 }
 
+// One station with a broken record (no time zone, say) makes the API report an error beside the full list,
+// with just that station blank, so keep whatever came back.
 export async function fetchTopRecordings(id, count = 12) {
-  const data = await gql(
+  const { data, errors } = await gqlBody(
     `query($id: ID!, $n: Int) { species(id: $id) { topDetections(first: $n, hasSoundscape: true) { nodes {
       ${DETECTION_FIELDS} station { name state country timezone }
     } } } }`,
     { id, n: count },
   );
-  return data.species.topDetections.nodes;
+  const nodes = data?.species?.topDetections?.nodes;
+  if (!nodes) throw new Error(errors?.[0]?.message || 'BirdWeather sent no recordings');
+  return nodes.filter(Boolean);
+}
+
+// The latest time any station heard it in the past year, or null.
+export async function fetchLastHeard(id) {
+  const data = await gql(
+    `query($id: ID!) { detections(first: 1, speciesId: $id, period: { count: 365, unit: "day" }) {
+      nodes { timestamp station { state country } }
+    } }`,
+    { id },
+  );
+  return data.detections.nodes[0] || null;
 }
 
 // Without a period, `detections` covers only the last 24 hours. Pages stop at 100.

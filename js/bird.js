@@ -1,7 +1,7 @@
 // One bird species: where it was heard through the year, when in the day, and the best recordings.
 import {
   fetchSpecies, fetchSpeciesWeek, fetchListeningStations, fetchWeekStationTotals,
-  fetchTimeOfDay, fetchTopRecordings, fetchSpeciesAtStation, fetchSpeciesLastDay, fetchLastDayAtStation,
+  fetchTimeOfDay, fetchTopRecordings, fetchSpeciesAtStation, fetchSpeciesLastDay, fetchLastDayAtStation, fetchLastHeard,
 } from './api.js';
 import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
@@ -137,6 +137,7 @@ function lastDay(sp, layer, view, userMoved) {
   const REFRESH = 5 * 60000;
   let stations = null;
   let loadedAt = 0;
+  let lastHeard = ''; // said when no station heard it in the last 24 hours
   const heardAt = new Map(); // station ID -> what it heard, so going back to a dot doesn't ask again
   const status = (text) => { $('day-status').textContent = text; };
 
@@ -177,7 +178,15 @@ function lastDay(sp, layer, view, userMoved) {
 
   const summary = () => (stations.length
     ? `Heard at ${plural(stations.length, 'station')} in the last 24 hours. Tap a dot for details.`
-    : 'No station heard it in the last 24 hours.');
+    : `No station heard it in the last 24 hours.${lastHeard}`);
+
+  // " Last heard Dec 20 in Zambezi, Namibia."
+  const findLastHeard = async () => {
+    const d = await fetchLastHeard(sp.id).catch(() => null);
+    if (!d) return '';
+    const place = [d.station?.state, d.station?.country].filter(Boolean).join(', ');
+    return ` Last heard ${formatDay(d.timestamp.slice(0, 10))}${place ? ` in ${place}` : ''}.`;
+  };
 
   $('near-me').addEventListener('click', async () => {
     const { nearMe } = await import('./map.js');
@@ -202,6 +211,7 @@ function lastDay(sp, layer, view, userMoved) {
           stations = await fetchSpeciesLastDay(sp.id);
           loadedAt = Date.now();
           heardAt.clear();
+          lastHeard = stations.length ? '' : await findLastHeard();
         } catch (e) {
           if (!stations) { status(`The last 24 hours didn't load: ${e.message}`); return; }
         }
@@ -384,9 +394,10 @@ function recordingItem(det, where, spare = () => null) {
   text.className = 'sono-note';
   const when = new Date(det.timestamp).toLocaleString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-    timeZone: det.station?.timezone || undefined,
+    timeZone: det.station?.timezone,
   });
-  text.textContent = `${where}. ${when}.`;
+  // Without the station's time zone, give just the date, which the timestamp carries in local time.
+  text.textContent = `${where}. ${det.station?.timezone ? when : formatDay(det.timestamp.slice(0, 10))}.`;
   cap.append(btn, text);
   fig.append(frame, cap);
   li.appendChild(fig);

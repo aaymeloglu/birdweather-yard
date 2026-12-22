@@ -387,3 +387,13 @@ test('each visit gives its clearest recording, newest visit first', async () => 
   assert.deepEqual(clearestPerVisit(list).map((d) => d.id), ['3', '6', '7']);
   assert.deepEqual(clearestPerVisit([]), []);
 });
+
+test('one broken station does not lose the other top recordings', async (t) => {
+  const { fetchTopRecordings } = await import('../js/api.js');
+  const reply = (body) => t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, json: async () => body }));
+  const errors = [{ message: 'Cannot return null for non-nullable field Station.timezone' }];
+  reply({ errors, data: { species: { topDetections: { nodes: [{ id: '1' }, { id: '2', station: null }, null] } } } });
+  assert.deepEqual((await fetchTopRecordings('9')).map((d) => d.id), ['1', '2']);
+  reply({ errors, data: null });
+  await assert.rejects(fetchTopRecordings('9'), /Station.timezone/);
+});
