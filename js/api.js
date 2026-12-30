@@ -153,17 +153,51 @@ export async function fetchSensorHistory(id, days) {
   return { environment: s.environmentHistory.nodes, light: s.lightHistory.nodes, hourly: s.detectionsHistory.nodes };
 }
 
-// Server-side rollups for longer ranges.
-export async function fetchRollups(id, period) {
+// Everything a station has heard. The dates in dailyDetectionCounts are UTC days even when the period has a timezone.
+export async function fetchAllTime(id, period) {
   const data = await gql(
     `query($ids: [ID!], $period: InputDuration) {
       dailyDetectionCounts(stationIds: $ids, period: $period) { date total counts { speciesId count } }
-      timeOfDayDetectionCounts(stationIds: $ids, period: $period) { speciesId count bins { key count } }
       topSpecies(stationIds: $ids, period: $period, limit: 200) { speciesId count species { ${SPECIES_FIELDS} } }
     }`,
     { ids: [id], period },
   );
   return data;
+}
+
+export async function fetchTimeOfDayCounts(id, period) {
+  const data = await gql(
+    `query($ids: [ID!], $period: InputDuration) {
+      timeOfDayDetectionCounts(stationIds: $ids, period: $period) { speciesId count bins { key count } }
+    }`,
+    { ids: [id], period },
+  );
+  return data.timeOfDayDetectionCounts;
+}
+
+// Species counts for each of several periods, which do follow the timezone. `topSpecies` would not: for anything
+// older than about two weeks it counts whole UTC days. Without a score filter, older counts include detections
+// BirdWeather doesn't list anywhere, so ask for every score. BirdWeather allows three counts per request.
+export async function fetchSpeciesCounts(id, periods) {
+  const out = new Array(periods.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < periods.length) {
+      const at = next;
+      next += 3;
+      const batch = periods.slice(at, at + 3);
+      const vars = Object.fromEntries(batch.map((p, i) => [`p${i}`, p]));
+      const data = await gql(
+        `query($id: ID!, ${batch.map((_, i) => `$p${i}: InputDuration`).join(', ')}) { station(id: $id) {
+          ${batch.map((_, i) => `c${i}: detectionCounts(period: $p${i}, scoreGte: 0) { speciesId count }`).join('\n')}
+        } }`,
+        { id, ...vars },
+      );
+      batch.forEach((_, i) => { out[at + i] = data.station[`c${i}`]; });
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return out;
 }
 
 // ---------- Species page ----------
@@ -377,10 +411,11 @@ export async function fetchSpeciesAtStation(speciesId, stationId) {
       station(id: $st) { id name timezone }
       dailyDetectionCounts(period: { count: 365, unit: "day" }, speciesIds: $sps, stationIds: $sts) { date total }
       detections(first: 100, period: { count: 365, unit: "day" }, speciesId: $sp, stationIds: $sts) {
+        totalCount
         nodes { id timestamp score soundscape { id url startTime endTime duration } station { name timezone } }
       }
     }`,
     { sp: speciesId, st: stationId, sps: [speciesId], sts: [stationId] },
   );
-  return { station: data.station, days: data.dailyDetectionCounts, recent: data.detections.nodes };
+  return { station: data.station, utcDays: data.dailyDetectionCounts, recent: data.detections.nodes, total: data.detections.totalCount };
 }

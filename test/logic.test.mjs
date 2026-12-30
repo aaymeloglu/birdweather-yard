@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { parseStationInput, stationFromHash } from '../js/station.js';
 import { sunTimes } from '../js/sun.js';
 import { fft } from '../js/spectrogram.js';
-import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, countSeries } from '../js/data.js';
-import { localParts, addDays, formatHour } from '../js/time.js';
+import { summarizeSpecies, mergeDetections, firstUtcDates, splitUtcDay, localDays, heatmapColumns, heatmapMatrix, countSeries } from '../js/data.js';
+import { localParts, localMidnight, addDays, formatHour } from '../js/time.js';
 
 test('station input parsing', () => {
   assert.equal(parseStationInput('123'), '123');
@@ -59,8 +59,8 @@ test('mergeDetections dedupes and sorts', () => {
   assert.equal(fresh.length, 1);
 });
 
-test('firstHeard uses the earliest date', () => {
-  const m = firstHeard([
+test('firstUtcDates uses the earliest date', () => {
+  const m = firstUtcDates([
     { date: '2026-12-20', counts: [{ speciesId: 'a', count: 1 }, { speciesId: 'b', count: 2 }] },
     { date: '2026-12-19', counts: [{ speciesId: 'a', count: 3 }] },
   ]);
@@ -90,16 +90,51 @@ test('local time helpers', () => {
   assert.equal(formatHour(13), '1p');
 });
 
-test('binColumns sums days into weeks and months', async () => {
-  const { binColumns } = await import('../js/data.js');
-  const dates = ['2026-01-30', '2026-01-31', '2026-02-01', '2026-02-02', '2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06', '2026-02-07'];
-  const m = { rows: ['a'], dates, values: [[1, 1, 1, 1, 1, 1, 1, 1, 2]], hiddenRows: 0 };
-  const w = binColumns(m, 'week');
-  assert.deepEqual(w.values[0], [7, 3]);
-  assert.deepEqual(w.dates, ['2026-01-30', '2026-02-06']);
-  const mo = binColumns(m, 'month');
-  assert.deepEqual(mo.values[0], [2, 8]);
-  assert.deepEqual(mo.dates, ['2026-01-30', '2026-02-01']);
+test('localMidnight finds the start of a local day, across clock changes', () => {
+  const at = (d, tz) => new Date(localMidnight(d, tz)).toISOString();
+  assert.equal(at('2026-12-30', 'America/Chicago'), '2026-12-30T06:00:00.000Z');
+  assert.equal(at('2026-07-01', 'America/Chicago'), '2026-07-01T05:00:00.000Z');
+  assert.equal(at('2026-03-08', 'America/Chicago'), '2026-03-08T06:00:00.000Z');
+  assert.equal(at('2026-03-09', 'America/Chicago'), '2026-03-09T05:00:00.000Z');
+  assert.equal(at('2026-12-30', 'Pacific/Auckland'), '2026-12-29T11:00:00.000Z');
+  assert.equal(at('2026-10-25', 'Europe/London'), '2026-10-24T23:00:00.000Z');
+});
+
+test('splitUtcDay finds the two local days inside a UTC day', () => {
+  const split = (d, tz) => { const s = splitUtcDay(d, tz); return [s.before, s.after, (s.midnight - s.start) / 3600000]; };
+  assert.deepEqual(split('2026-12-30', 'America/Chicago'), ['2026-12-29', '2026-12-30', 6]);
+  assert.deepEqual(split('2026-12-30', 'Australia/Brisbane'), ['2026-12-30', '2026-12-31', 14]);
+  assert.deepEqual(split('2026-12-30', 'UTC'), ['2026-12-29', '2026-12-30', 0]);
+});
+
+test('an evening detection counts toward its local day', () => {
+  assert.deepEqual(localDays([det('1', 'bat', '2026-12-30T00:51:29Z'), det('2', 'bat', '2026-12-29T20:00:00Z')], 'America/Chicago'), [{ date: '2026-12-29', total: 2 }]);
+});
+
+test('heatmapColumns covers the range once, in days, weeks or months', () => {
+  const days = heatmapColumns({ from: '2026-12-30', to: '2027-01-01' }, 100);
+  assert.equal(days.unit, 'day');
+  assert.deepEqual(days.columns.map((c) => c.from), ['2026-12-30', '2026-12-31', '2027-01-01']);
+  const weeks = heatmapColumns({ from: '2026-12-20', to: '2026-12-30' }, 5);
+  assert.deepEqual(weeks, { unit: 'week', columns: [{ from: '2026-12-20', to: '2026-12-26' }, { from: '2026-12-27', to: '2026-12-30' }] });
+  const months = heatmapColumns({ from: '2026-01-30', to: '2026-03-02' }, 3);
+  assert.deepEqual(months, { unit: 'month', columns: [{ from: '2026-01-30', to: '2026-01-31' }, { from: '2026-02-01', to: '2026-02-28' }, { from: '2026-03-01', to: '2026-03-02' }] });
+  assert.equal(heatmapColumns({ from: '2026-01-01', to: '2026-12-31' }, 1000).unit, 'week');
+});
+
+test('fetchSpeciesCounts asks for three periods at a time and keeps their order', async (t) => {
+  const { fetchSpeciesCounts } = await import('../js/api.js');
+  const sizes = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    const { id, ...periods } = JSON.parse(body).variables;
+    sizes.push(Object.keys(periods).length);
+    const station = Object.fromEntries(Object.entries(periods).map(([k, p]) => [k.replace('p', 'c'), [{ speciesId: '1', count: p.n }]]));
+    return { ok: true, status: 200, json: async () => ({ data: { station } }) };
+  });
+  const out = await fetchSpeciesCounts('9', [1, 2, 3, 4, 5, 6, 7].map((n) => ({ n })));
+  assert.deepEqual(out.map((c) => c[0].count), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(sizes.sort(), [1, 3, 3]);
+  assert.deepEqual(await fetchSpeciesCounts('9', []), []);
 });
 
 test('autoGain lifts quiet recordings without clipping', async () => {

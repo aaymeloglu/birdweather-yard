@@ -5,7 +5,7 @@ import {
 } from './api.js';
 import { currentStationId, speciesFromHash, stationLinkFromBird } from './station.js';
 import { yearWeeks, weekTotals, dropIsolated } from './heat.js';
-import { audioSearch, distinctClips, clearestPerVisit } from './data.js';
+import { audioSearch, distinctClips, clearestPerVisit, localDays } from './data.js';
 import { localDate, formatDay, formatStamp, ago } from './time.js';
 import { placeFromStation, lookUpPlace, recordingPlace } from './place.js';
 import { ArchivedClipError, loadClip, drawSonogram, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
@@ -495,19 +495,21 @@ async function renderBest(sp) {
 // ---------- At the remembered station ----------
 
 async function renderMine(sp, stationId, weeks) {
-  const { station, days, recent } = await fetchSpeciesAtStation(sp.id, stationId);
+  const { station, utcDays, recent, total } = await fetchSpeciesAtStation(sp.id, stationId);
   if (!station) return;
   const name = station.name.replace(/\s+/g, ' ').trim();
   const back = $('back');
   back.textContent = `Back to ${name}`;
   $('mine').hidden = false;
   $('mine-title').textContent = `At ${name}`;
-  const heard = days.filter((d) => d.total > 0);
+  const timeZone = station.timezone || undefined;
+  // With every detection in hand, count local days. A bird heard more often than that is counted by UTC day.
+  const heard = total <= recent.length ? localDays(recent, timeZone) : utcDays.filter((d) => d.total > 0);
   if (!heard.length) {
     $('mine-note').textContent = 'Not heard here in the past year.';
     return;
   }
-  const latest = heard.reduce((a, d) => (d.date > a ? d.date : a), heard[0].date);
+  const latest = localDate(new Date(recent[0].timestamp), timeZone);
   $('mine-note').textContent = `Heard here on ${heard.length} day${heard.length === 1 ? '' : 's'} in the past year, most recently ${formatDay(latest)}.`;
   charts.weekBars($('mine-weeks'), { weeks, values: weekTotals(weeks, heard), label: `Detections per week at ${name}` });
   const list = $('mine-recordings');

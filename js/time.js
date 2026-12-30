@@ -22,6 +22,17 @@ export function addDays(isoDate, n) {
   return d.toISOString().slice(0, 10);
 }
 
+// The moment a local day begins, in milliseconds.
+export function localMidnight(isoDate, timeZone) {
+  const utc = Date.parse(`${isoDate}T00:00:00Z`);
+  const offset = (ms) => {
+    const p = localParts(new Date(ms), timeZone);
+    return Date.parse(`${p.date}T00:00:00Z`) + Math.round(p.hours * 3600) * 1000 - ms;
+  };
+  const guess = utc - offset(utc);
+  return utc - offset(guess);
+}
+
 export function daysBetween(a, b) {
   return Math.round((new Date(`${b}T12:00:00Z`) - new Date(`${a}T12:00:00Z`)) / 86400000);
 }

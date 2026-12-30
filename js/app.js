@@ -1,6 +1,6 @@
 import {
   fetchStation, searchStations, fetchDetections, fetchLatestDetections,
-  fetchSensorsNow, fetchSensorHistory, fetchRollups, fetchLight,
+  fetchSensorsNow, fetchSensorHistory, fetchAllTime, fetchTimeOfDayCounts, fetchSpeciesCounts, fetchLight,
 } from './api.js';
 import { currentStationId, selectStation, forgetStation, parseStationInput, birdLink } from './station.js';
 import { setupBirdSearch } from './birdsearch.js';
@@ -8,7 +8,7 @@ import { watchStation } from './live.js';
 import { loadClip, drawSonogram, sonogramRange, placeWindow, play, playSpan, stopPlayback, unlockAudio } from './spectrogram.js';
 import { sunTimes } from './sun.js';
 import { localDate, localParts, addDays, daysBetween, formatClock, formatDay, formatHour, ago } from './time.js';
-import { summarizeSpecies, mergeDetections, firstHeard, heatmapMatrix, binColumns, bucketSeries, hourlySeries, withLocalHours, sortSpecies } from './data.js';
+import { summarizeSpecies, mergeDetections, firstUtcDates, splitUtcDay, heatmapColumns, heatmapMatrix, bucketSeries, hourlySeries, withLocalHours, sortSpecies } from './data.js';
 import { skyDays } from './sky.js';
 import * as charts from './charts.js';
 
@@ -505,7 +505,7 @@ function renderTimeline(sum = summarizeSpecies(state.detections)) {
 
 // ---------- Over time ----------
 
-const explore = { rollups: null, allTime: null, allTimeDay: null, sensors: null, range: null, sensorDays: 1 };
+const explore = { heatmap: null, timeOfDay: null, allTime: null, allTimeDay: null, sensors: null, range: null, sensorDays: 1 };
 
 document.querySelectorAll('input[name="period"]').forEach((r) => r.addEventListener('change', (e) => {
   state.period = e.target.value;
@@ -520,6 +520,51 @@ function periodRange() {
   return { from: from < startAll ? startAll : from, to: state.today };
 }
 
+// How many heatmap columns fit, at 3px or more each.
+function heatmapFit() {
+  const w = $('heatmap').clientWidth;
+  return Math.max(1, Math.floor((w - (w < 560 ? 112 : 168) - 8) / 3));
+}
+
+const columnCounts = new Map();
+async function loadHeatmap(range) {
+  const { id, timezone } = state.station;
+  const { today } = state;
+  const { unit, columns } = heatmapColumns(range, heatmapFit());
+  const key = (c) => `${id} ${c.from} ${c.to}`;
+  const missing = columns.filter((c) => !columnCounts.has(key(c)));
+  const got = new Map();
+  const counts = await fetchSpeciesCounts(id, missing.map((c) => ({ ...c, timezone })));
+  missing.forEach((c, i) => {
+    got.set(key(c), counts[i]);
+    if (c.to < today) columnCounts.set(key(c), counts[i]);
+  });
+  return { unit, columns: columns.map((c) => ({ date: c.from, counts: columnCounts.get(key(c)) || got.get(key(c)) })) };
+}
+
+// speciesId -> the first local date it was heard. The daily counts give the UTC day; what was heard in
+// that day before the station's midnight belongs to the earlier local date.
+async function loadFirstHeard(allTime) {
+  const { id, timezone } = state.station;
+  const first = firstUtcDates(allTime.dailyDetectionCounts);
+  const splits = [...new Set(first.values())].map((date) => ({ date, ...splitUtcDay(date, timezone) }));
+  const early = splits.filter((x) => x.midnight > x.start);
+  const counts = await fetchSpeciesCounts(id, early.map((x) => ({
+    from: new Date(x.start).toISOString(), to: new Date(x.midnight - 1000).toISOString(),
+  })));
+  const heardEarly = new Map(early.map((x, i) => [x.date, new Set(counts[i].map((c) => String(c.speciesId)))]));
+  const byDate = new Map(splits.map((x) => [x.date, x]));
+  return new Map([...first].map(([species, date]) => {
+    const { before, after } = byDate.get(date);
+    return [species, heardEarly.get(date)?.has(species) ? before : after];
+  }));
+}
+
+async function loadAllTime(period) {
+  const allTime = await fetchAllTime(state.station.id, period);
+  return { ...allTime, firstHeard: await loadFirstHeard(allTime) };
+}
+
 let exploreToken = 0;
 async function loadExplore() {
   const s = state.station;
@@ -530,16 +575,17 @@ async function loadExplore() {
   const startAll = s.earliestDetectionAt ? localDate(new Date(s.earliestDetectionAt), tz) : state.today;
   const sensorDays = Math.min(7, daysBetween(range.from, range.to) + 1);
   try {
-    const [rollups, allTime, sensors] = await Promise.all([
-      fetchRollups(s.id, { from: range.from, to: range.to, timezone: tz }),
+    const [heatmap, timeOfDay, allTime, sensors] = await Promise.all([
+      loadHeatmap(range),
+      fetchTimeOfDayCounts(s.id, { from: range.from, to: range.to, timezone: tz }),
       explore.allTime && explore.allTimeDay === state.today
         ? explore.allTime
-        : fetchRollups(s.id, { from: startAll, to: state.today, timezone: tz }),
+        : loadAllTime({ from: startAll, to: state.today, timezone: tz }),
       fetchSensorHistory(s.id, sensorDays).catch(() => null),
     ]);
     if (token !== exploreToken) return;
-    Object.assign(explore, { rollups, allTime, allTimeDay: state.today, sensors, range, sensorDays });
-    state.firstHeard = firstHeard(allTime.dailyDetectionCounts);
+    Object.assign(explore, { heatmap, timeOfDay, allTime, allTimeDay: state.today, sensors, range, sensorDays });
+    state.firstHeard = allTime.firstHeard;
     for (const t of allTime.topSpecies) state.names.set(String(t.speciesId), t.species.commonName);
     renderExplore();
     renderToday();
@@ -551,28 +597,19 @@ async function loadExplore() {
 }
 
 function renderExplore() {
-  if (!explore.rollups) return;
+  if (!explore.heatmap) return;
   renderHeatmap();
   renderSongClock();
   renderSensors();
   renderLifeList();
 }
 
-function datesInRange({ from, to }) {
-  const out = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
-  return out;
-}
-
 function renderHeatmap() {
-  const { rollups, range } = explore;
-  const dates = datesInRange(range);
-  const daily = heatmapMatrix(rollups.dailyDetectionCounts, dates, { maxRows: 25 });
-  const days = dates.length;
-  const plotW = $('heatmap').clientWidth - ($('heatmap').clientWidth < 560 ? 112 : 168) - 8;
-  const fit = Math.max(1, Math.floor(plotW / 3));
-  const unit = days <= fit ? 'day' : Math.ceil(days / 7) <= fit ? 'week' : 'month';
-  const matrix = binColumns(daily, unit);
+  const { heatmap: { unit, columns: all }, range } = explore;
+  // The counts can include sounds BirdWeather leaves out of its species lists; they have no name here.
+  const columns = all.map((c) => ({ ...c, counts: c.counts.filter((x) => state.names.has(String(x.speciesId))) }));
+  const days = daysBetween(range.from, range.to) + 1;
+  const matrix = heatmapMatrix(columns, columns.map((c) => c.date), { maxRows: 25 });
   const monthName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   matrix.label = (ci) => (unit === 'day' ? formatDay(matrix.dates[ci]) : unit === 'week' ? `Week of ${formatDay(matrix.dates[ci])}` : monthName(matrix.dates[ci]));
   matrix.tick = (ci) => (unit === 'month' ? monthName(matrix.dates[ci]) : formatDay(matrix.dates[ci]));
@@ -609,7 +646,7 @@ function renderHeatmap() {
 }
 
 function renderSongClock() {
-  const tod = [...explore.rollups.timeOfDayDetectionCounts].sort((a, b) => b.count - a.count).slice(0, 12);
+  const tod = [...explore.timeOfDay].sort((a, b) => b.count - a.count).slice(0, 12);
   const species = tod.map((t) => {
     const byKey = new Map(t.bins.map((b) => [b.key, b.count]));
     return {

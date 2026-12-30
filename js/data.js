@@ -1,5 +1,5 @@
 // Pure data shaping, kept free of the DOM so it can be tested in Node.
-import { localParts } from './time.js';
+import { localParts, localDate, localMidnight, addDays, daysBetween } from './time.js';
 
 // Today's species: count, first/last heard, and the clearest clip to play.
 export function summarizeSpecies(detections) {
@@ -73,16 +73,53 @@ export function clearestPerVisit(detections, { count = 3, gap = 5 } = {}) {
   return visits.slice(0, count);
 }
 
-// speciesId -> first local date it was ever detected, from daily rollups.
-export function firstHeard(dailyCounts) {
+// speciesId -> the first date in BirdWeather's daily counts. Those dates are UTC days, whatever timezone is asked for.
+export function firstUtcDates(dailyCounts) {
   const first = new Map();
   for (const day of [...dailyCounts].sort((a, b) => a.date.localeCompare(b.date))) {
-    for (const c of day.counts) if (c.count > 0 && !first.has(c.speciesId)) first.set(c.speciesId, day.date);
+    for (const c of day.counts) {
+      const id = String(c.speciesId);
+      if (c.count > 0 && !first.has(id)) first.set(id, day.date);
+    }
   }
   return first;
 }
 
-// Species x day matrix for the heatmap. Rows ordered by total, then capped.
+// A UTC day covers parts of two local days. Returns both local dates and the moment one becomes the other.
+export function splitUtcDay(date, timeZone) {
+  const start = Date.parse(`${date}T00:00:00Z`);
+  const own = localMidnight(date, timeZone);
+  const after = own >= start ? date : addDays(date, 1);
+  return { start, midnight: own >= start ? own : localMidnight(after, timeZone), before: addDays(after, -1), after };
+}
+
+// One entry per local day a bird was heard, from its detections.
+export function localDays(detections, timeZone) {
+  const totals = new Map();
+  for (const d of detections) {
+    const date = localDate(new Date(d.timestamp), timeZone);
+    totals.set(date, (totals.get(date) || 0) + 1);
+  }
+  return [...totals].map(([date, total]) => ({ date, total }));
+}
+
+// The heatmap's columns for a range of local dates: days, then weeks or months once there are too many
+// to fit. BirdWeather has to be asked for each column separately, which also limits how many there can be.
+export function heatmapColumns({ from, to }, fit) {
+  const days = daysBetween(from, to) + 1;
+  const max = Math.min(fit, 92);
+  const unit = days <= max ? 'day' : Math.ceil(days / 7) <= max ? 'week' : 'month';
+  const columns = [];
+  for (let start = from; start <= to;) {
+    const next = unit === 'month' ? `${addDays(`${start.slice(0, 7)}-28`, 4).slice(0, 7)}-01` : addDays(start, unit === 'week' ? 7 : 1);
+    const end = addDays(next, -1);
+    columns.push({ from: start, to: end < to ? end : to });
+    start = next;
+  }
+  return { unit, columns };
+}
+
+// Species x date matrix for the heatmap. Rows ordered by total, then capped.
 export function heatmapMatrix(dailyCounts, dates, { maxRows = 30 } = {}) {
   const totals = new Map();
   const cell = new Map();
@@ -142,26 +179,4 @@ export function hourlySeries(nodes, start, end) {
     out.push({ t: new Date(t + hour / 2), v: byHour.get(t) || 0 });
   }
   return out;
-}
-
-// Merge daily heatmap columns into weeks or months when there are more days than pixels to show them.
-export function binColumns(matrix, unit) {
-  if (unit === 'day') return { ...matrix, starts: matrix.dates, unit };
-  const keyOf = unit === 'month'
-    ? (d) => d.slice(0, 7)
-    : (d, i) => Math.floor(i / 7);
-  const starts = [];
-  const index = [];
-  let last = null;
-  matrix.dates.forEach((d, i) => {
-    const k = keyOf(d, i);
-    if (k !== last) { starts.push(d); last = k; }
-    index.push(starts.length - 1);
-  });
-  const values = matrix.values.map((row) => {
-    const out = new Array(starts.length).fill(0);
-    row.forEach((v, i) => { out[index[i]] += v; });
-    return out;
-  });
-  return { ...matrix, dates: starts, starts, values, unit };
 }
