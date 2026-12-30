@@ -646,7 +646,7 @@ function renderHeatmap() {
 }
 
 function renderSongClock() {
-  const tod = [...explore.timeOfDay].sort((a, b) => b.count - a.count).slice(0, 12);
+  const tod = explore.timeOfDay.filter((t) => state.names.has(String(t.speciesId))).sort((a, b) => b.count - a.count).slice(0, 12);
   const species = tod.map((t) => {
     const byKey = new Map(t.bins.map((b) => [b.key, b.count]));
     return {

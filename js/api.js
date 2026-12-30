@@ -165,14 +165,16 @@ export async function fetchAllTime(id, period) {
   return data;
 }
 
+// Detections per local half hour for each species. The top-level `timeOfDayDetectionCounts` would ignore the period
+// and cover only the last 24 hours. The score filter is there for the reason given below.
 export async function fetchTimeOfDayCounts(id, period) {
   const data = await gql(
-    `query($ids: [ID!], $period: InputDuration) {
-      timeOfDayDetectionCounts(stationIds: $ids, period: $period) { speciesId count bins { key count } }
-    }`,
-    { ids: [id], period },
+    `query($id: ID!, $period: InputDuration) { station(id: $id) {
+      timeOfDayDetectionCounts(period: $period, scoreGte: 0) { speciesId count bins { key count } }
+    } }`,
+    { id, period },
   );
-  return data.timeOfDayDetectionCounts;
+  return data.station.timeOfDayDetectionCounts;
 }
 
 // Species counts for each of several periods, which do follow the timezone. `topSpecies` would not: for anything

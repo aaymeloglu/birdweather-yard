@@ -122,6 +122,20 @@ test('heatmapColumns covers the range once, in days, weeks or months', () => {
   assert.equal(heatmapColumns({ from: '2026-01-01', to: '2026-12-31' }, 1000).unit, 'week');
 });
 
+test('time-of-day counts come from the station query, which follows the period', async (t) => {
+  const { fetchTimeOfDayCounts } = await import('../js/api.js');
+  let sent;
+  const rows = [{ speciesId: '1', count: 2, bins: [{ key: 18.5, count: 2 }] }];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    sent = JSON.parse(body);
+    return { ok: true, status: 200, json: async () => ({ data: { station: { timeOfDayDetectionCounts: rows } } }) };
+  });
+  const period = { from: '2026-12-01', to: '2026-12-30', timezone: 'America/Chicago' };
+  assert.deepEqual(await fetchTimeOfDayCounts('9', period), rows);
+  assert.deepEqual(sent.variables, { id: '9', period });
+  assert.match(sent.query, /station\(id: \$id\)/);
+});
+
 test('fetchSpeciesCounts asks for three periods at a time and keeps their order', async (t) => {
   const { fetchSpeciesCounts } = await import('../js/api.js');
   const sizes = [];
