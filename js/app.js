@@ -22,7 +22,7 @@ const state = {
   detections: [],     // today's, newest first
   hero: null,         // detection shown in the hero
   pinned: false,      // true when the user picked something other than the latest
-  firstHeard: new Map(),
+  firstHeard: null,   // species ID -> first local date, once the history has loaded
   names: new Map(),
   period: '30',
   liveStatus: 'connecting',
@@ -400,7 +400,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
 
 function isNewSpecies(speciesId) {
   const s = state.station;
-  if (!s.earliestDetectionAt) return false;
+  if (!state.firstHeard || !s.earliestDetectionAt) return false;
   // In a station's first few days nearly everything is new, which says nothing.
   if (daysBetween(localDate(new Date(s.earliestDetectionAt), s.timezone), state.today) < 3) return false;
   const first = state.firstHeard.get(String(speciesId));
